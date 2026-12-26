@@ -1,0 +1,172 @@
+<?php
+require_once __DIR__ . '/inc/layout.php';
+
+$user = require_login();
+if (!is_manager($user)) {
+    http_response_code(403);
+    exit('หน้านี้สำหรับประธานกลุ่มสาระและผู้บริหาร');
+}
+
+/** ลิงก์หน้ารายการพร้อมตัวกรองที่กำหนด (ตัดค่าที่ว่างออก) */
+function review_list_url(array $params): string
+{
+    $clean = [];
+    foreach ($params as $k => $v) {
+        $v = trim((string)$v);
+        if ($v !== '') {
+            $clean[$k] = $v;
+        }
+    }
+    return 'review_list.php' . ($clean ? '?' . http_build_query($clean) : '');
+}
+
+$years = year_options();
+$yearBe = (int)($_GET['year_be'] ?? 0);
+if (!in_array($yearBe, $years, true)) {
+    $yearBe = (int)(current_year()['year_be'] ?? DEFAULT_YEAR_BE);
+}
+
+// ผู้บริหาร / เจ้าหน้าที่หลักสูตร / ADMIN → เห็นทุกกลุ่มสาระ และมีตัวกรองกลุ่มสาระ
+$canAllDepts = in_array($user['role'], ['ADMIN', 'CURRICULUM_OFFICER', 'DIRECTOR'], true);
+$depts = $canAllDepts
+    ? all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_name, dept_id')
+    : [];
+$deptId = $canAllDepts ? trim((string)($_GET['dept_id'] ?? '')) : '';
+if ($deptId !== '') {
+    $validDept = false;
+    foreach ($depts as $d) {
+        if ((string)$d['dept_id'] === $deptId) {
+            $validDept = true;
+            break;
+        }
+    }
+    if (!$validDept) {
+        $deptId = '';
+    }
+}
+
+$where  = ['1 = 1'];
+$params = [];
+$where[]  = 'r.academic_year = ?';
+$params[] = $yearBe;
+if ($canAllDepts) {
+    if ($deptId !== '') {
+        $where[]  = 't.dept_id = ?';
+        $params[] = $deptId;
+    }
+} elseif ($user['role'] === 'DEPT_HEAD' && !empty($user['dept_id'])) {
+    $where[]  = 't.dept_id = ?';
+    $params[] = (string)$user['dept_id'];
+}
+
+$rows = all(
+    'SELECT r.report_id, r.status, r.submitted_at, r.academic_year,
+            t.prefix, t.teacher_name,
+            d.dept_name
+       FROM TBReport r
+       JOIN TBTeacher t    ON t.teacher_id = r.teacher_id
+       JOIN TBDepartment d ON d.dept_id = t.dept_id
+      WHERE ' . implode(' AND ', $where) . "
+      ORDER BY FIELD(r.status, 'PENDING', 'DRAFT', 'REVISION', 'APPROVED'),
+               d.dept_name, t.teacher_name, t.prefix, t.teacher_id",
+    $params
+);
+
+$yearText = (string)$yearBe;
+$hasFilters = ($canAllDepts && $deptId !== '');
+
+page_head('รายงานในกลุ่มสาระ', $user);
+?>
+<div class="page-head">
+  <div class="page-head-copy">
+    <span class="eyebrow">สำหรับผู้ตรวจ · ปีการศึกษา <?= h($yearText) ?></span>
+    <h1>รายงานในกลุ่มสาระ</h1>
+    <p class="page-sub"><?= $canAllDepts
+        ? 'ตรวจสอบรายงานของครูทุกกลุ่มสาระการเรียนรู้'
+        : 'ตรวจสอบ อนุมัติ หรือส่งคืนรายงานของครูในกลุ่มสาระการเรียนรู้' ?></p>
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" action="review_list.php" class="rl-filters" id="reviewFilters">
+    <div class="field">
+      <label for="rl-year">ปีการศึกษา</label>
+      <select id="rl-year" name="year_be" onchange="this.form.submit()">
+        <?php foreach ($years as $y): ?>
+          <option value="<?= (int)$y ?>" <?= (int)$y === $yearBe ? 'selected' : '' ?>>
+            <?= (int)$y ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <?php if ($canAllDepts): ?>
+    <div class="field">
+      <label for="rl-dept">กลุ่มสาระการเรียนรู้</label>
+      <select id="rl-dept" name="dept_id" onchange="this.form.submit()">
+        <option value="">ทุกกลุ่มสาระการเรียนรู้</option>
+        <?php foreach ($depts as $d): ?>
+          <option value="<?= h((string)$d['dept_id']) ?>" <?= (string)$d['dept_id'] === $deptId ? 'selected' : '' ?>>
+            <?= h($d['dept_name']) ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <?php endif; ?>
+    <noscript><button class="btn btn-sm" type="submit">แสดง</button></noscript>
+  </form>
+
+  <div class="card-head" style="margin-top:1.15rem">
+    <h2>รายการรายงาน <span class="count-pill"><?= count($rows) ?></span></h2>
+    <?php if ($hasFilters): ?>
+      <a class="link-arrow" href="<?= h(review_list_url(['year_be' => $yearBe])) ?>">ล้างตัวกรอง <?= ui_icon('arrow') ?></a>
+    <?php endif; ?>
+  </div>
+
+  <?php if (!$rows): ?>
+    <div class="empty-state compact">
+      <?php if ($hasFilters): ?>
+        <b>ไม่พบรายงานตามตัวกรองที่เลือก</b>
+        <p>ลองเลือกกลุ่มสาระการเรียนรู้ หรือปีการศึกษาอื่น · <a href="<?= h(review_list_url(['year_be' => $yearBe])) ?>">ล้างตัวกรอง</a></p>
+      <?php else: ?>
+        <b>ไม่มีรายงานในปีการศึกษานี้</b>
+        <p>เมื่อครูสร้างและส่งรายงาน รายการจะปรากฏที่นี่</p>
+      <?php endif; ?>
+    </div>
+  <?php else: ?>
+    <div class="table-scroll">
+      <table class="data-table rl-table">
+        <thead>
+          <tr>
+            <th>ครูผู้สอน</th>
+            <th>กลุ่มสาระการเรียนรู้</th>
+            <th>วันที่ส่ง</th>
+            <th>สถานะ</th>
+            <th class="rl-actions">จัดการ</th>
+          </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($rows as $row): ?>
+          <tr>
+            <td><?= h(teacher_name($row)) ?></td>
+            <td><?= h((string)$row['dept_name']) ?></td>
+            <td class="rl-nowrap">
+              <?php if ($row['submitted_at']): ?>
+                <?= h(date_th($row['submitted_at'])) ?>
+              <?php else: ?>
+                <span class="muted">-</span>
+              <?php endif; ?>
+            </td>
+            <td class="rl-nowrap"><?= badge((string)$row['status']) ?></td>
+            <td class="rl-actions">
+              <div class="row-actions">
+                <a class="btn btn-sm btn-line" href="review.php?id=<?= h(rawurlencode((string)$row['report_id'])) ?>"><?= ui_icon('eye') ?>ตรวจ</a>
+              </div>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</div>
+<?php page_foot(); ?>
