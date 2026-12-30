@@ -12,7 +12,7 @@ if (empty($user['teacher_id'])) {
     redirect('dashboard.php');
 }
 
-$yearBe = (int)($_POST['year_be'] ?? DEFAULT_YEAR_BE);
+$yearBe = (int)($_POST['year_be'] ?? active_year());
 if ($yearBe < 2500 || $yearBe > 2700) {
     flash('ปีการศึกษาไม่ถูกต้อง', 'err');
     redirect('dashboard.php');

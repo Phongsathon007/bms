@@ -57,6 +57,7 @@ function page_head(string $title, ?array $user = null): void
     $homeOn    = in_array($script, ['dashboard.php', 'report.php', 'create_report.php'], true);
     $reviewOn  = in_array($script, ['review.php', 'review_list.php'], true);
     $profileOn = $script === 'profile.php';
+    $yearOn    = $script === 'academic_year.php';
     $passOn    = $script === 'password.php';
     $canProfile = $user && in_array($user['role'], ['TEACHER', 'DEPT_HEAD', 'CURRICULUM_OFFICER', 'DIRECTOR'], true) && !empty($user['teacher_id']);
 
@@ -121,6 +122,11 @@ function page_head(string $title, ?array $user = null): void
     <?php if ($canProfile): ?>
     <a class="<?= $profileOn ? 'is-active' : '' ?>" href="<?= $base ?>profile.php"<?= $profileOn ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('user') ?><span>ข้อมูลส่วนตัว</span>
+    </a>
+    <?php endif; ?>
+    <?php if ($user && can_set_year($user)): ?>
+    <a class="<?= $yearOn ? 'is-active' : '' ?>" href="<?= $base ?>academic_year.php"<?= $yearOn ? ' aria-current="page"' : '' ?>>
+      <?= ui_icon('calendar') ?><span>ปีการศึกษา</span>
     </a>
     <?php endif; ?>
     <a class="<?= $passOn ? 'is-active' : '' ?>" href="<?= $base ?>password.php"<?= $passOn ? ' aria-current="page"' : '' ?>>
@@ -283,6 +289,48 @@ function page_foot(): void
 <?php endif; ?>
 </body>
 </html><?php
+}
+
+/** หน้าแจ้งข้อผิดพลาด (400 / 403 / 404) ในธีมเดียวกับเว็บ พร้อมปุ่มกลับหน้าหลักและย้อนกลับ */
+function error_page(int $code, string $title, string $message, ?array $user = null): void
+{
+    http_response_code($code);
+    [$reason, $icon, $tone] = [
+        400 => ['Bad Request', 'alert', 'err-other'],
+        403 => ['Forbidden', 'shield', 'err-403'],
+        404 => ['Not Found', 'search', 'err-404'],
+    ][$code] ?? ['Error', 'alert', 'err-other'];
+    $backUrl = layout_base() . 'dashboard.php';
+
+    page_head($title, $user);
+    ?>
+    <div class="error-page">
+      <div class="error-card <?= $tone ?>" role="alert">
+        <span class="error-code"><?= $code ?> <?= h($reason) ?></span>
+        <span class="error-icon" aria-hidden="true"><?= ui_icon($icon) ?></span>
+        <h1><?= h($title) ?></h1>
+        <p><?= h($message) ?></p>
+        <div class="error-actions">
+          <a class="btn" href="<?= h($backUrl) ?>"><?= ui_icon('home') ?>กลับหน้าหลัก</a>
+          <a class="btn btn-line" href="<?= h($backUrl) ?>" onclick="if (window.history.length > 1) { window.history.back(); return false; }"><?= ui_icon('arrow') ?>ย้อนกลับ</a>
+        </div>
+      </div>
+    </div>
+    <?php
+    page_foot();
+    exit;
+}
+
+/** 404 ไม่พบรายงาน - ใช้ร่วมกันทุกหน้าที่เปิดรายงาน */
+function error_report_not_found(string $id, array $user): void
+{
+    error_page(404, 'ไม่พบรายงาน', 'ไม่พบรายงานรหัส ' . ($id !== '' ? $id : '-') . ' ในระบบ หรือรายงานอาจถูกลบไปแล้ว', $user);
+}
+
+/** 403 ไม่มีสิทธิ์เปิดรายงาน - ใช้ร่วมกันทุกหน้าที่เปิดรายงาน */
+function error_report_denied(array $user): void
+{
+    error_page(403, 'คุณไม่มีสิทธิ์เปิดรายงานฉบับนี้', 'รายงานฉบับนี้เป็นของครูท่านอื่น และบัญชีของคุณไม่มีสิทธิ์เข้าถึง', $user);
 }
 
 /** ป้ายสถานะรายงาน */

@@ -33,8 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $backUrl = admin_url_table($name, $back);
 
     if ($action !== 'delete' || !$meta['writable']) {
-        http_response_code(403);
-        exit('ไม่อนุญาตให้แก้ไขข้อมูลในตารางนี้');
+        error_page(403, 'ไม่อนุญาตให้แก้ไขข้อมูลในตารางนี้', 'ตารางนี้ไม่รองรับการแก้ไขหรือลบข้อมูลผ่านหน้าเว็บ', $user);
     }
     $pk = admin_pk_from($meta, $_POST['pk'] ?? null);
     if ($pk === null) {

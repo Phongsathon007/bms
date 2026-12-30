@@ -16,16 +16,14 @@ $r = one(
     [$id]
 );
 if (!$r) {
-    http_response_code(404);
-    exit('ไม่พบรายงาน');
+    error_report_not_found($id, $user);
 }
 
 $own      = is_own_report($user, $r);
 $editable = $own && in_array($r['status'], ['DRAFT', 'REVISION'], true);
 $isMgr    = is_manager($user);
 if (!can_access_report($user, $r)) {
-    http_response_code(403);
-    exit('คุณไม่มีสิทธิ์เปิดรายงานฉบับนี้');
+    error_report_denied($user);
 }
 
 $tab = $_GET['tab'] ?? '1';

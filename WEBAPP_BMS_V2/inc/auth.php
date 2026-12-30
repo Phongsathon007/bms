@@ -133,8 +133,8 @@ function check_csrf(): void
     $expected = (string)($_SESSION['csrf'] ?? '');
     $given    = (string)($_POST['csrf'] ?? '');
     if ($expected === '' || !hash_equals($expected, $given)) {
-        http_response_code(400);
-        exit('คำขอไม่ถูกต้อง กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง');
+        require_once __DIR__ . '/layout.php';
+        error_page(400, 'คำขอไม่ถูกต้อง', 'กรุณาโหลดหน้าใหม่แล้วลองอีกครั้ง', current_user());
     }
 }
 
@@ -174,12 +174,8 @@ function require_admin(): array
     $GLOBALS['__base_path'] = '../';
     $u = require_login();
     if (($u['role'] ?? '') !== 'ADMIN') {
-        http_response_code(403);
-        header('Content-Type: text/html; charset=utf-8');
-        exit('<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>403 Forbidden</title></head>'
-            . '<body style="font-family:Tahoma,sans-serif;padding:2rem"><h1>403 Forbidden</h1>'
-            . '<p>หน้านี้สำหรับผู้ดูแลระบบ (ADMIN) เท่านั้น</p>'
-            . '<p><a href="../dashboard.php">กลับหน้าหลัก</a></p></body></html>');
+        require_once __DIR__ . '/layout.php';
+        error_page(403, 'หน้านี้สำหรับผู้ดูแลระบบ (ADMIN) เท่านั้น', 'บัญชีของคุณไม่มีสิทธิ์เข้าถึงหน้าผู้ดูแลระบบ', $u);
     }
     return $u;
 }

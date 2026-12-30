@@ -3,8 +3,7 @@ require_once __DIR__ . '/inc/layout.php';
 
 $user = require_login();
 if (!is_manager($user)) {
-    http_response_code(403);
-    exit('หน้านี้สำหรับประธานกลุ่มสาระและผู้บริหาร');
+    error_page(403, 'หน้านี้สำหรับประธานกลุ่มสาระและผู้บริหาร', 'บัญชีของคุณไม่มีสิทธิ์เข้าถึงหน้าตรวจรายงาน', $user);
 }
 
 /** ลิงก์หน้ารายการพร้อมตัวกรองที่กำหนด (ตัดค่าที่ว่างออก) */
@@ -23,7 +22,7 @@ function review_list_url(array $params): string
 $years = year_options();
 $yearBe = (int)($_GET['year_be'] ?? 0);
 if (!in_array($yearBe, $years, true)) {
-    $yearBe = (int)(current_year()['year_be'] ?? DEFAULT_YEAR_BE);
+    $yearBe = active_year();
 }
 
 // ผู้บริหาร / เจ้าหน้าที่หลักสูตร / ADMIN → เห็นทุกกลุ่มสาระ และมีตัวกรองกลุ่มสาระ

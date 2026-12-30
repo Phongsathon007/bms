@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/inc/helpers.php';
+require_once __DIR__ . '/inc/layout.php';
 
 
 /**
@@ -121,12 +121,10 @@ $r = one(
     [$id]
 );
 if (!$r) {
-    http_response_code(404);
-    exit('ไม่พบรายงาน');
+    error_report_not_found($id, $user);
 }
 if (!can_access_report($user, $r)) {
-    http_response_code(403);
-    exit('คุณไม่มีสิทธิ์เปิดรายงานฉบับนี้');
+    error_report_denied($user);
 }
 
 $teachings = all(

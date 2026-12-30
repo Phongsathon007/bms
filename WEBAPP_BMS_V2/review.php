@@ -3,8 +3,7 @@ require_once __DIR__ . '/inc/layout.php';
 
 $user = require_login();
 if (!is_manager($user)) {
-    http_response_code(403);
-    exit('หน้านี้สำหรับประธานกลุ่มสาระและผู้บริหาร');
+    error_page(403, 'หน้านี้สำหรับประธานกลุ่มสาระและผู้บริหาร', 'บัญชีของคุณไม่มีสิทธิ์เข้าถึงหน้าตรวจรายงาน', $user);
 }
 
 $id = trim((string)($_GET['id'] ?? ''));
@@ -17,13 +16,11 @@ $r = one(
     [$id]
 );
 if (!$r) {
-    http_response_code(404);
-    exit('ไม่พบรายงาน');
+    error_report_not_found($id, $user);
 }
 if ($user['role'] === 'DEPT_HEAD' && !empty($user['dept_id'])
     && (string)$user['dept_id'] !== (string)$r['dept_id']) {
-    http_response_code(403);
-    exit('รายงานนี้ไม่ได้อยู่ในกลุ่มสาระของคุณ');
+    error_page(403, 'รายงานนี้ไม่ได้อยู่ในกลุ่มสาระของคุณ', 'คุณดูได้เฉพาะรายงานของครูในกลุ่มสาระการเรียนรู้ของคุณ', $user);
 }
 
 $canApprove = ($user['role'] === 'DEPT_HEAD' && $r['status'] === 'PENDING');

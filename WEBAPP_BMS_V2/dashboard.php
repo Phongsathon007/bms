@@ -3,11 +3,11 @@ require_once __DIR__ . '/inc/layout.php';
 
 $user    = require_login();
 $isAdmin = (($user['role'] ?? '') === 'ADMIN');
+$canSetYear = can_set_year($user);
 
 // หน้าหลักไม่มีฟอร์มสำหรับบทบาทอื่น - กัน POST ที่ไม่ใช่ ADMIN
 if (!$isAdmin && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    http_response_code(403);
-    exit('ไม่อนุญาตให้ทำรายการนี้');
+    error_page(403, 'ไม่อนุญาตให้ทำรายการนี้', 'หน้าหลักไม่มีรายการที่บัญชีของคุณส่งได้', $user);
 }
 
 $yearBe = (int)(current_year()['year_be'] ?? DEFAULT_YEAR_BE);
@@ -112,9 +112,31 @@ page_head('หน้าหลัก', $user);
   </div>
 </div>
 
+<div class="card">
+  <div class="card-head">
+    <h2><?= ui_icon('calendar') ?>ปีการศึกษาที่ใช้งาน</h2>
+    <a class="btn btn-line btn-sm" href="academic_year.php"><?= ui_icon('edit') ?>กำหนดปีการศึกษา</a>
+  </div>
+  <p class="muted" style="margin:0">
+    ปีการศึกษาปัจจุบันของระบบคือ <b style="color:var(--ink)"><?= $yearLabel ?></b>
+    ครูจะสร้างรายงานและเห็นคิวรออนุมัติของปีนี้
+  </p>
+</div>
+
 <?php else: ?>
 
 <div class="stat-grid">
+  <?php if ($canSetYear): ?>
+  <a class="stat stat-link" href="academic_year.php">
+    <span class="stat-icon"><?= ui_icon('calendar') ?></span>
+    <div class="stat-body">
+      <span class="stat-label">ปีการศึกษา</span>
+      <strong class="stat-value"><?= $yearLabel ?></strong>
+      <span class="stat-foot">คลิกเพื่อกำหนดปี</span>
+    </div>
+    <?= ui_icon('arrow', 'ico stat-arrow') ?>
+  </a>
+  <?php else: ?>
   <div class="stat">
     <span class="stat-icon"><?= ui_icon('calendar') ?></span>
     <div class="stat-body">
@@ -123,6 +145,7 @@ page_head('หน้าหลัก', $user);
       <span class="stat-foot">ปีการศึกษาปัจจุบันของระบบ</span>
     </div>
   </div>
+  <?php endif; ?>
   <div class="stat">
     <span class="stat-icon"><?= ui_icon('report') ?></span>
     <div class="stat-body">

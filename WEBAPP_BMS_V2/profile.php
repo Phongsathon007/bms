@@ -5,8 +5,7 @@ $user = require_login();
 $canProfile = in_array($user['role'], ['TEACHER', 'DEPT_HEAD', 'CURRICULUM_OFFICER', 'DIRECTOR'], true)
     && !empty($user['teacher_id']);
 if (!$canProfile) {
-    http_response_code(403);
-    exit('หน้านี้สำหรับครูและผู้บริหารที่ผูกข้อมูลครูเท่านั้น');
+    error_page(403, 'หน้านี้สำหรับครูและผู้บริหารที่ผูกข้อมูลครูเท่านั้น', 'บัญชีของคุณไม่มีข้อมูลครูผูกอยู่ จึงเปิดหน้าข้อมูลส่วนตัวไม่ได้', $user);
 }
 
 $teacher = one(
@@ -18,8 +17,7 @@ $teacher = one(
     [$user['teacher_id']]
 );
 if (!$teacher) {
-    http_response_code(404);
-    exit('ไม่พบข้อมูลครู');
+    error_page(404, 'ไม่พบข้อมูลครู', 'ไม่พบข้อมูลครูที่ผูกกับบัญชีของคุณในระบบ', $user);
 }
 
 $departments = all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_name');
