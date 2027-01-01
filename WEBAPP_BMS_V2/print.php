@@ -69,6 +69,8 @@ function thai_wrap(?string $s): string
         ['ผู้', 'รายงาน'],
         ['ผู้', 'รับรอง'],
         ['ประธาน', 'กลุ่ม', 'สาระ'],
+        ['กลุ่ม', 'งาน', 'แนะ', 'แนว'],
+        ['ประธาน', 'กลุ่ม', 'งาน', 'แนะ', 'แนว'],
     ];
 
     $gluedMap = [];
@@ -150,12 +152,19 @@ $sup = one(
 $seminar = one('SELECT * FROM TBSeminar WHERE report_id = ?', [$id]);
 $refl = one('SELECT * FROM TBReflection WHERE report_id = ?', [$id]) ?? [];
 $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ตรง';
+$isGuidance = is_guidance_dept($r['dept_id'] ?? '', $r['dept_name'] ?? '');
+$deptFull = dept_full_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
+$chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
 ?><!DOCTYPE html>
 <html lang="th">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>รายงานการใช้หลักสูตรสถานศึกษา - <?= thai_wrap(teacher_name($r)) ?></title>
+<link rel="icon" type="image/png" href="assets/LOGO_BMS.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   @page { size: A4; margin: 2.54cm; }
   * { box-sizing: border-box; }
@@ -220,30 +229,114 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 16px;
-    padding: 14px 28px;
-    background: rgba(255,255,255,.95);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid #d7e6df;
-    box-shadow: 0 4px 18px -14px rgba(10,50,36,.35);
+    gap: 18px;
+    padding: 13px 28px;
+    background: linear-gradient(105deg, #0b4a36 0%, #0f6b4c 62%, #8c1d52 100%);
+    color: #fff;
+    border-bottom: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 10px 28px -14px rgba(10,45,32,.55);
     font-family: "Anuphan","Sarabun",sans-serif;
   }
-  .print-header .ph-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .print-header .ph-brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .print-header .ph-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background: #fff;
+    padding: 4px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 16px -6px rgba(0,0,0,.4);
+  }
+  .print-header .ph-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .print-header .ph-left {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .print-header .ph-kicker-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
   .print-header .ph-kicker {
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-    color: #0d674b;
+    letter-spacing: .04em;
+    color: rgba(232,248,240,.85);
+  }
+  .print-header .ph-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: rgba(255,255,255,.16);
+    border: 1px solid rgba(255,255,255,.24);
+    color: #fff;
   }
   .print-header .ph-title {
-    font-size: 15px;
-    font-weight: 600;
-    color: #163a2d;
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
     line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .print-header .ph-hint { font-size: 12px; color: #6b7a74; line-height: 1.4; }
+  .print-header .ph-dept {
+    font-weight: 400;
+    font-size: 13px;
+    color: rgba(255,255,255,.8);
+    margin-left: 6px;
+  }
+  .print-header .ph-hint {
+    font-size: 12px;
+    color: rgba(232,248,240,.72);
+    line-height: 1.35;
+  }
+  .print-header .ph-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .btn-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    text-decoration: none;
+    background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.24);
+    transition: background .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .btn-back:hover {
+    background: rgba(255,255,255,.2);
+    border-color: rgba(255,255,255,.38);
+  }
+  .btn-back svg { width: 15px; height: 15px; flex-shrink: 0; }
   .btn-print {
     display: inline-flex;
     align-items: center;
@@ -254,16 +347,22 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
     padding: 10px 18px;
     font: inherit;
     font-size: 13px;
-    font-weight: 600;
-    color: #fff;
-    background: linear-gradient(180deg,#15825f,#0d674b);
-    box-shadow: 0 8px 18px -10px rgba(13,103,75,.65);
+    font-weight: 700;
+    color: #0b4e38;
+    background: #fff;
+    box-shadow: 0 8px 20px -10px rgba(0,0,0,.45);
+    transition: transform .12s, box-shadow .15s, background .15s;
     white-space: nowrap;
     flex-shrink: 0;
   }
-  .btn-print:hover { filter: brightness(1.04); }
+  .btn-print:hover { background: #f2fbf6; box-shadow: 0 10px 22px -10px rgba(0,0,0,.55); }
   .btn-print:active { transform: translateY(1px); }
   .btn-print svg { width: 16px; height: 16px; fill: currentColor; flex-shrink: 0; }
+  @media (max-width: 720px) {
+    .print-header { flex-wrap: wrap; padding: 12px 16px; }
+    .print-header .ph-hint { display: none; }
+    .print-header .ph-actions { width: 100%; justify-content: flex-end; }
+  }
 
   .top-dept { text-align: right; margin: 0 0 8px; text-justify: auto; text-align-last: right; text-indent: 0; }
   .title-wrap { margin: 0 0 12px; }
@@ -360,21 +459,36 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
 </head>
 <body>
   <div class="no-print print-header">
-    <div class="ph-left">
-      <div class="ph-kicker">รายงานการใช้หลักสูตรสถานศึกษา</div>
-      <div class="ph-title"><?= thai_wrap(teacher_name($r)) ?> · ปีการศึกษา <?= (int)$r['academic_year'] ?></div>
-      <div class="ph-hint">เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์เพื่อจัดเก็บไฟล์</div>
+    <div class="ph-brand">
+      <div class="ph-logo"><img src="assets/LOGO_BMS.png" alt="<?= h(SCHOOL_NAME) ?>"></div>
+      <div class="ph-left">
+        <div class="ph-kicker-row">
+          <span class="ph-kicker">รายงานการใช้หลักสูตรสถานศึกษา · ปีการศึกษา <?= (int)$r['academic_year'] ?></span>
+          <span class="ph-pill"><?= h(status_label($r['status'])) ?></span>
+        </div>
+        <div class="ph-title">
+          <?= h(teacher_name($r)) ?>
+          <span class="ph-dept"><?= h($deptFull) ?></span>
+        </div>
+        <div class="ph-hint">เลือก “บันทึกเป็น PDF” ในหน้าต่างพิมพ์เพื่อจัดเก็บเอกสาร</div>
+      </div>
     </div>
-    <button class="btn-print" type="button" onclick="window.print()">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 8H5a3 3 0 0 0-3 3v4h4v4h12v-4h4v-4a3 3 0 0 0-3-3Zm-3 11H8v-5h8v5Zm3-7a1 1 0 1 1 0-2 1 1 0 0 1 0 2ZM18 3H6v4h12V3Z"/></svg>
-      พิมพ์ / บันทึกเป็น PDF
-    </button>
+    <div class="ph-actions">
+      <a class="btn-back" href="report.php?id=<?= h(rawurlencode($id)) ?>">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        กลับหน้ารายงาน
+      </a>
+      <button class="btn-print" type="button" onclick="window.print()">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 8H5a3 3 0 0 0-3 3v4h4v4h12v-4h4v-4a3 3 0 0 0-3-3Zm-3 11H8v-5h8v5Zm3-7a1 1 0 1 1 0-2 1 1 0 0 1 0 2ZM18 3H6v4h12V3Z"/></svg>
+        พิมพ์ / บันทึกเป็น PDF
+      </button>
+    </div>
   </div>
 
 <div class="sheet thai-distribute">
 
 <div class="page-paper">
-  <p class="top-dept"><strong><em>กลุ่มสาระการเรียนรู้<?= thai_wrap($r['dept_name']) ?></em></strong></p>
+  <p class="top-dept"><strong><em><?= thai_wrap($deptFull) ?></em></strong></p>
 
   <div class="title-wrap">
     <div class="title-outer">
@@ -396,7 +510,7 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
     }
     ?>
     <?php foreach ([1, 2] as $sem):
-      $rows = array_values(array_filter($teachings, fn($a) => (int)$a['semester'] === $sem));
+      $rows = $isGuidance ? [] : array_values(array_filter($teachings, fn($a) => (int)$a['semester'] === $sem));
       $activity = $actBySem[$sem] ?? null;
       if (!$rows && !$activity) continue;
     ?>
@@ -405,7 +519,7 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
       <div class="sub2">
         <?php foreach ($rows as $a): ?>
           <div class="blk">
-            <p>• รายวิชา<?= !empty($a['subject_type_name']) ? h($a['subject_type_name']) . ' ' : '' ?><?= thai_wrap($a['subject_name']) ?> รหัสวิชา <?= thai_wrap($a['subject_id']) ?> ชั้น<?= h(class_level_label((string)$a['class_level'])) ?> กลุ่มสาระการเรียนรู้<?= thai_wrap($r['dept_name']) ?> จำนวน <?= (int)$a['room_times'] ?> ห้องเรียน คิดเป็น <?= (int)$a['period_times'] ?> คาบ/สัปดาห์</p>
+            <p>• รายวิชา<?= !empty($a['subject_type_name']) ? h($a['subject_type_name']) . ' ' : '' ?><?= thai_wrap($a['subject_name']) ?> รหัสวิชา <?= thai_wrap($a['subject_id']) ?> ชั้น<?= h(class_level_label((string)$a['class_level'])) ?> <?= thai_wrap($deptFull) ?> จำนวน <?= (int)$a['room_times'] ?> ห้องเรียน คิดเป็น <?= (int)$a['period_times'] ?> คาบ/สัปดาห์</p>
           </div>
         <?php endforeach; ?>
       </div>
@@ -422,16 +536,17 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
     <p style="margin-top:8px;">1.2 การรับนิเทศการสอน</p>
     <div class="sub2">
       <p>• จากนักวิชาการหรือศึกษานิเทศก์ หน่วยงาน <?= thai_wrap($sup['agency'] ?? '') ?> จำนวน <?= (int)($sup['agency_times'] ?? 0) ?> ครั้ง/ปีการศึกษา</p>
-      <p>• จากเพื่อนครูในกลุ่มสาระการเรียนรู้<?= thai_wrap($sup['buddy_dept_name'] ?? $r['dept_name']) ?> หรือหัวหน้ากลุ่มสาระการเรียนรู้<?= thai_wrap($sup['coach_dept_name'] ?? $r['dept_name']) ?> จากผู้บริหารโรงเรียนเบญจมานุสรณ์ จำนวน <?= (int)($sup['coach_buddy_times'] ?? 0) + (int)($sup['chair_times'] ?? 0) ?> ครั้ง/ปีการศึกษา</p>
+      <p>• จากเพื่อนครูใน<?= thai_wrap(dept_full_label($sup['buddy_dept_name'] ?? $r['dept_name'])) ?> หรือหัวหน้า<?= thai_wrap(dept_full_label($sup['coach_dept_name'] ?? $r['dept_name'])) ?> จากผู้บริหารโรงเรียนเบญจมานุสรณ์ จำนวน <?= (int)($sup['coach_buddy_times'] ?? 0) + (int)($sup['chair_times'] ?? 0) ?> ครั้ง/ปีการศึกษา</p>
     </div>
 
-    <p class="p-indent1" style="margin-top:8px;"><?= thai_wrap('1.3 ข้าพเจ้าได้ปฏิบัติการสอนในรายวิชาที่') ?><?= h($majorMatchText) ?><?= thai_wrap(' กับวิชาเอกและความถนัดของข้าพเจ้า กลุ่มสาระการเรียนรู้') ?><?= thai_wrap($r['dept_name']) ?><?= thai_wrap(' และเข้ารับการพัฒนาตนเองอย่างต่อเนื่องในการจัดการเรียนรู้ในรูปแบบของการอบรมสัมมนา ศึกษาดูงาน การศึกษาต่อในระดับที่สูงขึ้นและจากการค้นคว้าเอกสาร ตำรา อินเตอร์เน็ต และแหล่งความรู้อื่น ๆ อย่างต่อเนื่อง จำนวน ') ?><?= (int)($seminar['training_times'] ?? 0) ?><?= thai_wrap(' ครั้ง/ปีการศึกษา รวมชั่วโมงอบรม ') ?><?= h(num($seminar['training_hours'] ?? 0)) ?><?= thai_wrap(' ชั่วโมง/ปีการศึกษา และขณะที่ข้าพเจ้ามีประสบการณ์ในการสอนเป็นเวลา ') ?><?= h(num(effective_experience($r))) ?><?= thai_wrap(' ปี') ?></p>
+    <p class="p-indent1" style="margin-top:8px;"><?= thai_wrap('1.3 ข้าพเจ้าได้ปฏิบัติการสอนในรายวิชาที่') ?><?= h($majorMatchText) ?><?= thai_wrap(' กับวิชาเอกและความถนัดของข้าพเจ้า ') ?><?= thai_wrap($deptFull) ?><?= thai_wrap(' และเข้ารับการพัฒนาตนเองอย่างต่อเนื่องในการจัดการเรียนรู้ในรูปแบบของการอบรมสัมมนา ศึกษาดูงาน การศึกษาต่อในระดับที่สูงขึ้นและจากการค้นคว้าเอกสาร ตำรา อินเตอร์เน็ต และแหล่งความรู้อื่น ๆ อย่างต่อเนื่อง จำนวน ') ?><?= (int)($seminar['training_times'] ?? 0) ?><?= thai_wrap(' ครั้ง/ปีการศึกษา รวมชั่วโมงอบรม ') ?><?= h(num($seminar['training_hours'] ?? 0)) ?><?= thai_wrap(' ชั่วโมง/ปีการศึกษา และขณะที่ข้าพเจ้ามีประสบการณ์ในการสอนเป็นเวลา ') ?><?= h(num(effective_experience($r))) ?><?= thai_wrap(' ปี') ?></p>
   </div>
 </div>
 
 <div class="page-paper">
   <p class="sec page-break"><strong>2. การจัดทำและการใช้หลักสูตรสถานศึกษา</strong></p>
   <div class="sub">
+    <?php if (!$isGuidance): ?>
     <p class="p-indent1"><?= thai_wrap('2.1 ข้าพเจ้าได้จัดทำหน่วยการเรียนรู้ โครงสร้างรายวิชา ออกแบบกิจกรรมการเรียนรู้ สื่อ - นวัตกรรมการเรียนรู้ วิธีการวัดและประเมินผลการเรียนรู้ จัดทำแผนการจัดการเรียนรู้ในแต่ละรายวิชา และนำไปจัดการเรียนรู้แก่นักเรียนปีการศึกษา ') ?><?= (int)$r['academic_year'] ?><?= thai_wrap(' ดังนี้') ?></p>
     <div class="sub2">
       <?php foreach ($teachings as $u): ?>
@@ -440,8 +555,9 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
         </div>
       <?php endforeach; ?>
     </div>
+    <?php endif; ?>
 
-    <p class="p-indent1" style="margin-top:8px;"><?= thai_wrap('2.2 ความสำเร็จและ/หรือปัญหาของการนำไปใช้ ความสำเร็จ ได้ร่วมกับคณะครู อาจารย์ ในและนอกองค์กรพัฒนาหลักสูตรสถานศึกษาตามหลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน พุทธศักราช 2551 (ฉบับปรับปรุง พุทธศักราช 2560) นโยบายรัฐบาล กระทรวงศึกษาธิการ และบริบทชุมชน จัดทำหน่วยการเรียนรู้ในการพัฒนาการเรียนรู้ที่มีประสิทธิภาพ รวมทั้งร่วมพัฒนาทักษะ และผลสัมฤทธิ์ทางการเรียนของนักเรียน เพื่อยกระดับให้สูงขึ้น จนปรากฏผลสัมฤทธิ์ ผลงาน/ได้รับรางวัลทั้งส่วนโรงเรียนและนักเรียนในปีการศึกษา ') ?><?= (int)$r['academic_year'] ?><?= thai_wrap(' ดังนี้ (ระบุอันดับที่ได้ / ชื่อรายการแข่งขันและหน่วยงานที่จัด หรือคะแนนผลสัมฤทธิ์ทางการเรียน หรือผลคะแนน O-NET ในภาพรวมเชิงเปรียบเทียบ)') ?></p>
+    <p class="p-indent1" style="margin-top:<?= $isGuidance ? '2px' : '8px' ?>;"><?= thai_wrap(($isGuidance ? '2.1' : '2.2') . ' ความสำเร็จและ/หรือปัญหาของการนำไปใช้ ความสำเร็จ ได้ร่วมกับคณะครู อาจารย์ ในและนอกองค์กรพัฒนาหลักสูตรสถานศึกษาตามหลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน พุทธศักราช 2551 (ฉบับปรับปรุง พุทธศักราช 2560) นโยบายรัฐบาล กระทรวงศึกษาธิการ และบริบทชุมชน จัดทำหน่วยการเรียนรู้ในการพัฒนาการเรียนรู้ที่มีประสิทธิภาพ รวมทั้งร่วมพัฒนาทักษะ และผลสัมฤทธิ์ทางการเรียนของนักเรียน เพื่อยกระดับให้สูงขึ้น จนปรากฏผลสัมฤทธิ์ ผลงาน/ได้รับรางวัลทั้งส่วนโรงเรียนและนักเรียนในปีการศึกษา ') ?><?= (int)$r['academic_year'] ?><?= thai_wrap(' ดังนี้ (ระบุอันดับที่ได้ / ชื่อรายการแข่งขันและหน่วยงานที่จัด หรือคะแนนผลสัมฤทธิ์ทางการเรียน หรือผลคะแนน O-NET ในภาพรวมเชิงเปรียบเทียบ)') ?></p>
     <div class="sub2">
       <?php $t = trim($refl['success'] ?? ''); if ($t !== ''): ?><div class="narr-block"><?= thai_nl2br($t) ?></div><?php endif; ?>
     </div>
@@ -451,7 +567,7 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
       <?php $t = trim($refl['problem'] ?? ''); if ($t !== ''): ?><div class="narr-block"><?= thai_nl2br($t) ?></div><?php endif; ?>
     </div>
 
-    <p style="margin-top:6px;">2.3 วิธีการแก้ปัญหา</p>
+    <p style="margin-top:6px;"><?= $isGuidance ? '2.2' : '2.3' ?> วิธีการแก้ปัญหา</p>
     <div class="sub2">
       <?php $t = trim($refl['solution'] ?? ''); if ($t !== ''): ?><div class="narr-block"><?= thai_nl2br($t) ?></div><?php endif; ?>
     </div>
@@ -480,7 +596,7 @@ $majorMatchText = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ต�
     <div>( <?= thai_wrap(teacher_name($r)) ?> )</div>
     <div class="gap">................................................ ผู้รับรอง</div>
     <div><?= ($deptHead && trim(teacher_name($deptHead)) !== '') ? '( ' . h(teacher_name($deptHead)) . ' )' : '(........................................................)' ?></div>
-    <div>ประธานกลุ่มสาระการเรียนรู้<?= thai_wrap($r['dept_name']) ?></div>
+    <div><?= thai_wrap($chairLabel) ?></div>
   </div>
 </div>
 

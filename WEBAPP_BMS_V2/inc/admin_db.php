@@ -788,7 +788,7 @@ function admin_collect_input(array $meta, string $mode, array $input, array &$er
                 [$raw]
             );
             if ($exists === null) {
-                $errors[] = "{$label}: ไม่พบข้อมูลอ้างอิงรหัส {$raw}";
+                $errors[] = "{$label} ไม่พบข้อมูลอ้างอิงรหัส {$raw}";
                 continue;
             }
             $data[$name] = $raw;
@@ -1076,13 +1076,13 @@ function admin_backup_dir(): string
     $dir = rtrim(BACKUP_DIR, '/\\');
     if (!is_dir($dir)) {
         if (!@mkdir($dir, 0775, true) && !is_dir($dir)) {
-            throw new RuntimeException('สร้างโฟลเดอร์เก็บไฟล์สำรองไม่ได้: ' . $dir
+            throw new RuntimeException('สร้างโฟลเดอร์เก็บไฟล์สำรองไม่ได้ ' . $dir
                 . ' - ตรวจสิทธิ์เขียนของ PHP หรือตั้งค่า BACKUP_DIR ใน inc/config.php');
         }
         @chmod($dir, 0775);
     }
     if (!is_writable($dir)) {
-        throw new RuntimeException('โฟลเดอร์เก็บไฟล์สำรองเขียนไม่ได้: ' . $dir
+        throw new RuntimeException('โฟลเดอร์เก็บไฟล์สำรองเขียนไม่ได้ ' . $dir
             . ' - ตรวจสิทธิ์ของโฟลเดอร์ (PHP ต้องเขียนไฟล์ได้)');
     }
     return $dir;
@@ -1545,7 +1545,7 @@ function admin_parse_backup(string $path): array
         }
         if (!$ok) {
             $preview = trim((string)preg_replace('/\s+/', ' ', $stmt));
-            throw new RuntimeException('พบคำสั่ง SQL ที่ไม่อนุญาตในไฟล์สำรอง: ' . mb_substr($preview, 0, 90));
+            throw new RuntimeException('พบคำสั่ง SQL ที่ไม่อนุญาตในไฟล์สำรอง ' . mb_substr($preview, 0, 90));
         }
     }
     if (!$tables) {
@@ -1554,7 +1554,7 @@ function admin_parse_backup(string $path): array
     if ((int)($meta['tables'] ?? -1) !== count($tables)
         || (int)($meta['views'] ?? -1) !== count($views)
         || (int)($meta['triggers'] ?? -1) !== count($triggers)) {
-        throw new RuntimeException('ไฟล์สำรองไม่สมบูรณ์: จำนวนตาราง/VIEW/TRIGGER ไม่ตรงกับข้อมูลในไฟล์');
+        throw new RuntimeException('ไฟล์สำรองไม่สมบูรณ์ จำนวนตาราง/VIEW/TRIGGER ไม่ตรงกับข้อมูลในไฟล์');
     }
 
     return [

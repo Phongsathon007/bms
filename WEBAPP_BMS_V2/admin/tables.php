@@ -33,10 +33,6 @@ page_head('ตารางทั้งหมด', $user);
     <h1>ตารางทั้งหมด</h1>
     <p class="page-sub">เรียกดูข้อมูลทุกตารางและ VIEW - ตารางธุรกิจที่มีคีย์หลักเพิ่ม/แก้ไข/ลบได้ ส่วนประวัติการอนุมัติ ตารางภายใน และ VIEW เป็นแบบอ่านอย่างเดียว</p>
   </div>
-  <div class="page-actions">
-    <a class="btn btn-line" href="index.php"><?= ui_icon('db') ?>ภาพรวมฐานข้อมูล</a>
-    <a class="btn btn-line" href="backup.php"><?= ui_icon('download') ?>สำรองข้อมูล</a>
-  </div>
 </div>
 
 <?php foreach ($groups as $g => $gdef):

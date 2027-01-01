@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($source === 'existing') {
                 $file      = (string)($_POST['file'] ?? '');
                 $srcPath   = admin_backup_path($file);
-                $srcLabel  = 'ไฟล์สำรอง: ' . $file;
+                $srcLabel  = 'ไฟล์สำรอง ' . $file;
                 $rawSql    = (string)file_get_contents($srcPath);
                 if ($rawSql === '') {
                     throw new RuntimeException('ไฟล์สำรองว่างเปล่า');
@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         UPLOAD_ERR_CANT_WRITE => 'เซิร์ฟเวอร์เขียนไฟล์ชั่วคราวไม่สำเร็จ',
                         UPLOAD_ERR_EXTENSION  => 'ส่วนขยาย PHP หยุดการอัปโหลดไฟล์นี้',
                     ];
-                    throw new RuntimeException('อัปโหลดไฟล์ไม่สำเร็จ: ' . ($uploadMsgs[$errCode] ?? ('รหัสข้อผิดพลาด ' . $errCode)));
+                    throw new RuntimeException('อัปโหลดไฟล์ไม่สำเร็จ ' . ($uploadMsgs[$errCode] ?? ('รหัสข้อผิดพลาด ' . $errCode)));
                 }
                 $tmp  = (string)$f['tmp_name'];
                 $size = (int)$f['size'];
@@ -71,7 +71,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (mb_strlen($orig) > 100) {
                     $orig = mb_substr($orig, 0, 100);
                 }
-                $srcLabel    = 'อัปโหลด: ' . $orig;
+                $srcLabel    = 'อัปโหลด ' . $orig;
                 $pendingName = '.pending-' . bin2hex(random_bytes(8)) . '.sql';
                 $pendingPath = admin_backup_dir() . '/' . $pendingName;
                 if (!@move_uploaded_file($tmp, $pendingPath)) {
@@ -130,7 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $rollbackMsg = $e2->getMessage();
                 }
                 throw new RuntimeException(
-                    'กู้คืนไม่สำเร็จ: ' . $e->getMessage()
+                    'กู้คืนไม่สำเร็จ ' . $e->getMessage()
                     . ($rollbackOk
                         ? ' - ระบบนำเข้าข้อมูลจากไฟล์สำรองอัตโนมัติก่อนกู้คืน (' . $auto['name'] . ') กลับคืนแล้ว ข้อมูลก่อนกู้คืนไม่สูญหาย'
                         : ' - นำเข้าข้อมูลสำรองอัตโนมัติกลับคืนไม่สำเร็จ (' . $rollbackMsg . ') กรุณากู้คืนจากไฟล์ ' . $auto['name'] . ' ในหน้า “สำรองข้อมูล” ทันที')
@@ -149,7 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'backup_created_at' => $parsed['meta']['created_at'] ?? null,
                 ]);
             } catch (Throwable $e) {
-                flash('กู้คืนฐานข้อมูลสำเร็จ แต่บันทึกประวัติการใช้งานไม่สำเร็จ: ' . $e->getMessage(), 'err');
+                flash('กู้คืนฐานข้อมูลสำเร็จ แต่บันทึกประวัติการใช้งานไม่สำเร็จ ' . $e->getMessage(), 'err');
             }
             @unlink($pendingPath);
             unset($_SESSION['admin_restore_src'][$pending]);
@@ -171,7 +171,7 @@ if ($confirm !== '') {
             $pending     = $confirm;
             $srcLabel    = (string)($_SESSION['admin_restore_src'][$confirm] ?? 'ไฟล์กู้คืน');
         } catch (Throwable $e) {
-            flash('ไฟล์ที่รอการยืนยันไม่พร้อมใช้งาน: ' . $e->getMessage(), 'err');
+            flash('ไฟล์ที่รอการยืนยันไม่พร้อมใช้งาน ' . $e->getMessage(), 'err');
             redirect('restore.php');
         }
     }
@@ -196,10 +196,6 @@ page_head($mode === 'confirm' ? 'ยืนยันการกู้คืน�
     <h1><?= $mode === 'confirm' ? 'ยืนยันการกู้คืนข้อมูล' : 'กู้คืนข้อมูล' ?></h1>
     <p class="page-sub">นำเข้าข้อมูลจากไฟล์สำรอง .sql ของระบบ เพื่อเขียนทับฐานข้อมูลปัจจุบันทั้งชุด</p>
   </div>
-  <div class="page-actions">
-    <a class="btn btn-line" href="backup.php"><?= ui_icon('download') ?>ไปหน้าสำรองข้อมูล</a>
-    <a class="btn btn-line" href="index.php"><?= ui_icon('db') ?>ภาพรวมฐานข้อมูล</a>
-  </div>
 </div>
 
 <div class="admin-steps" aria-label="ขั้นตอนการกู้คืน">
@@ -212,7 +208,7 @@ page_head($mode === 'confirm' ? 'ยืนยันการกู้คืน�
 
 <?php if ($mode === 'step1'): ?>
 
-  <?= admin_notice('warn', 'alert', '<b>อ่านก่อนกู้คืน:</b> การกู้คืนจะ<b>ลบตารางและ VIEW ปัจจุบันทั้งหมด</b> (ยกเว้น <code class="mono">admin_audit_log</code>) แล้วนำเข้าข้อมูลจากไฟล์สำรองแทนทั้งหมด - ข้อมูลที่เพิ่ม/แก้ไขหลังไฟล์สำรองจะหายไป ระบบจะสำรองข้อมูลปัจจุบันไว้ก่อนทุกครั้งโดยอัตโนมัติ และต้องพิมพ์ <b>RESTORE</b> เพื่อยืนยันในขั้นตอนถัดไป') ?>
+  <?= admin_notice('warn', 'alert', '<b>อ่านก่อนกู้คืน</b> การกู้คืนจะ<b>ลบตารางและ VIEW ปัจจุบันทั้งหมด</b> (ยกเว้น <code class="mono">admin_audit_log</code>) แล้วนำเข้าข้อมูลจากไฟล์สำรองแทนทั้งหมด - ข้อมูลที่เพิ่ม/แก้ไขหลังไฟล์สำรองจะหายไป ระบบจะสำรองข้อมูลปัจจุบันไว้ก่อนทุกครั้งโดยอัตโนมัติ และต้องพิมพ์ <b>RESTORE</b> เพื่อยืนยันในขั้นตอนถัดไป') ?>
 
   <div class="grid2">
     <div class="card" style="margin-bottom:0">
@@ -291,7 +287,7 @@ page_head($mode === 'confirm' ? 'ยืนยันการกู้คืน�
       <h2><?= ui_icon('shield') ?>สิ่งที่เกิดขึ้นเมื่อกู้คืน</h2>
     </div>
     <ol class="admin-steps-list">
-      <li>ระบบตรวจไฟล์ซ้ำอีกครั้ง: ต้องเป็นไฟล์ของระบบนี้ หัว/ท้ายไฟล์ครบ และทุกคำสั่ง SQL อยู่ในรายการที่อนุญาต (SET / DROP TABLE / CREATE TABLE / INSERT / DROP VIEW / CREATE VIEW / CREATE TRIGGER) โดยไม่แตะ <code class="mono">admin_audit_log</code></li>
+      <li>ระบบตรวจไฟล์ซ้ำอีกครั้ง ต้องเป็นไฟล์ของระบบนี้ หัว/ท้ายไฟล์ครบ และทุกคำสั่ง SQL อยู่ในรายการที่อนุญาต (SET / DROP TABLE / CREATE TABLE / INSERT / DROP VIEW / CREATE VIEW / CREATE TRIGGER) โดยไม่แตะ <code class="mono">admin_audit_log</code></li>
       <li><b>สำรองข้อมูลปัจจุบันอัตโนมัติ</b>เป็นไฟล์ <code class="mono">benjama-before-restore-…sql</code> - ถ้าสำรองไม่สำเร็จจะยกเลิกการกู้คืนทันที</li>
       <li>ลบ VIEW และตารางข้อมูลเดิมทั้งหมด (ยกเว้น <code class="mono">admin_audit_log</code>) แล้วสร้างและนำเข้าข้อมูลจากไฟล์สำรอง</li>
       <li>ตรวจสอบจำนวนตาราง / VIEW / TRIGGER ให้ตรงกับข้อมูลในไฟล์อีกครั้ง - หากล้มเหลวกลางทาง ระบบจะนำเข้าข้อมูลจากไฟล์สำรองอัตโนมัติกลับคืนให้</li>
@@ -305,7 +301,7 @@ page_head($mode === 'confirm' ? 'ยืนยันการกู้คืน�
 <?php else: /* ---------- โหมดยืนยัน ---------- */ ?>
   <?php $m = $parsed['meta']; ?>
 
-  <?= admin_notice('danger', 'alert', '<b>คำเตือน:</b> การกู้คืนจะเขียนทับฐานข้อมูลปัจจุบันทั้งชุด - ข้อมูลทั้งหมดจะถูกแทนที่ด้วยข้อมูลจากไฟล์ด้านล่าง (ยกเว้นประวัติ <code class="mono">admin_audit_log</code>) และไม่สามารถย้อนกลับได้เองหลังจากเสร็จสิ้น (ระบบจะเก็บไฟล์สำรองอัตโนมัติก่อนกู้คืนไว้ให้)') ?>
+  <?= admin_notice('danger', 'alert', '<b>คำเตือน</b> การกู้คืนจะเขียนทับฐานข้อมูลปัจจุบันทั้งชุด - ข้อมูลทั้งหมดจะถูกแทนที่ด้วยข้อมูลจากไฟล์ด้านล่าง (ยกเว้นประวัติ <code class="mono">admin_audit_log</code>) และไม่สามารถย้อนกลับได้เองหลังจากเสร็จสิ้น (ระบบจะเก็บไฟล์สำรองอัตโนมัติก่อนกู้คืนไว้ให้)') ?>
 
   <div class="card">
     <div class="card-head">

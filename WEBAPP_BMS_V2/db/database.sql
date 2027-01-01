@@ -327,7 +327,8 @@ INSERT INTO TBDepartment (dept_id, dept_name) VALUES
     ('D05', 'สุขศึกษาและพลศึกษา'),
     ('D06', 'ศิลปะ'),
     ('D07', 'การงานอาชีพ'),
-    ('D08', 'ภาษาต่างประเทศ');
+    ('D08', 'ภาษาต่างประเทศ'),
+    ('D09', 'กลุ่มงานแนะแนว');
 
 INSERT INTO TBSubjectType (subject_type_id, subject_type_name) VALUES
     ('ST01', 'พื้นฐาน'),

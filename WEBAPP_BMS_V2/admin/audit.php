@@ -98,13 +98,9 @@ page_head('ประวัติการใช้งาน', $user);
     <h1>ประวัติการใช้งาน</h1>
     <p class="page-sub">ทุกครั้งที่มีการเพิ่ม แก้ไข ลบ สำรอง หรือกู้คืนข้อมูล ระบบจะบันทึกผู้ทำรายการ เวลา และข้อมูลก่อน–หลังไว้ที่ตาราง <span class="mono">admin_audit_log</span></p>
   </div>
-  <div class="page-actions">
-    <a class="btn btn-line" href="index.php"><?= ui_icon('db') ?>ภาพรวมฐานข้อมูล</a>
-    <a class="btn btn-line" href="tables.php"><?= ui_icon('list') ?>ตารางทั้งหมด</a>
-  </div>
 </div>
 
-<?= admin_notice('neutral', 'shield', '<b>อ่านได้อย่างเดียว:</b> ประวัติการใช้งานถูกลบ/แก้ไขจากหน้าเว็บไม่ได้ และไม่ถูกเขียนทับเมื่อกู้คืนฐานข้อมูล · รหัสผ่าน (<code class="mono">TBUsers.password</code>) ถูกปกปิดเป็น <code class="mono">[ปกปิด]</code> ก่อนบันทึก') ?>
+<?= admin_notice('neutral', 'shield', '<b>อ่านได้อย่างเดียว</b> ประวัติการใช้งานถูกลบ/แก้ไขจากหน้าเว็บไม่ได้ และไม่ถูกเขียนทับเมื่อกู้คืนฐานข้อมูล · รหัสผ่าน (<code class="mono">TBUsers.password</code>) ถูกปกปิดเป็น <code class="mono">[ปกปิด]</code> ก่อนบันทึก') ?>
 
 <div class="card">
   <form method="get" action="audit.php" class="admin-filter-form">

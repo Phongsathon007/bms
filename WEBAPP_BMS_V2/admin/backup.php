@@ -20,10 +20,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'triggers' => $b['meta']['triggers'],
                 'rows'     => $b['meta']['rows'],
             ]);
-            flash('สำรองข้อมูลเรียบร้อย: ' . $b['name'] . ' (' . admin_format_bytes($b['size']) . ' · '
+            flash('สำรองข้อมูลเรียบร้อย ' . $b['name'] . ' (' . admin_format_bytes($b['size']) . ' · '
                 . $b['meta']['tables'] . ' ตาราง · ' . number_format($b['meta']['rows']) . ' แถว)');
         } catch (Throwable $e) {
-            flash('สำรองข้อมูลไม่สำเร็จ: ' . $e->getMessage(), 'err');
+            flash('สำรองข้อมูลไม่สำเร็จ ' . $e->getMessage(), 'err');
         }
     }
     redirect('backup.php');
@@ -48,14 +48,10 @@ page_head('สำรองข้อมูล', $user);
     <h1>สำรองข้อมูล</h1>
     <p class="page-sub">สร้างไฟล์สำรองฐานข้อมูลทั้งหมดเป็นไฟล์ .sql เก็บไว้นอกโฟลเดอร์เว็บ เพื่อกู้คืนกรณีข้อมูลผิดพลาด</p>
   </div>
-  <div class="page-actions">
-    <a class="btn btn-line" href="index.php"><?= ui_icon('db') ?>ภาพรวมฐานข้อมูล</a>
-    <a class="btn btn-line" href="restore.php"><?= ui_icon('upload') ?>กู้คืนข้อมูล</a>
-  </div>
 </div>
 
 <?php if (!$ready): ?>
-  <?= admin_notice('danger', 'alert', '<b>ยังสำรองข้อมูลไม่ได้:</b> ' . h($dirError)) ?>
+  <?= admin_notice('danger', 'alert', '<b>ยังสำรองข้อมูลไม่ได้</b> ' . h($dirError)) ?>
 <?php endif; ?>
 
 <div class="card">

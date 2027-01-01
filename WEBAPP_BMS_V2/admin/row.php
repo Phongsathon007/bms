@@ -158,7 +158,7 @@ page_head(($action === 'create' ? 'เพิ่มข้อมูล' : 'แก�
 <div class="page-head">
   <div class="page-head-copy">
     <span class="eyebrow">สำหรับผู้ดูแลระบบ · <?= h(admin_groups()[$meta['group']]['label'] ?? $meta['group']) ?></span>
-    <h1><?= $action === 'create' ? 'เพิ่มข้อมูล' : 'แก้ไขข้อมูล' ?>: <?= h($meta['label']) ?> <span class="mono page-code"><?= h($name) ?></span></h1>
+    <h1><?= $action === 'create' ? 'เพิ่มข้อมูล' : 'แก้ไขข้อมูล' ?> <?= h($meta['label']) ?> <span class="mono page-code"><?= h($name) ?></span></h1>
     <div class="page-meta">
       <?= admin_type_tags($meta) ?>
       <?php if ($action === 'edit'): ?>
@@ -172,12 +172,12 @@ page_head(($action === 'create' ? 'เพิ่มข้อมูล' : 'แก�
 </div>
 
 <?php if ($isTransaction): ?>
-  <?= admin_notice('warn', 'alert', '<b>ตารางข้อมูลธุรกรรมของรายงาน:</b> การ' . ($action === 'create' ? 'เพิ่ม' : 'แก้ไข') . 'ข้อมูลที่นี่มีผลกับรายงานจริงของครู ระบบจะบันทึกข้อมูลก่อน/หลังไว้ในประวัติการใช้งาน - โปรดตรวจสอบความถูกต้องก่อนบันทึก') ?>
+  <?= admin_notice('warn', 'alert', '<b>ตารางข้อมูลธุรกรรมของรายงาน</b> การ' . ($action === 'create' ? 'เพิ่ม' : 'แก้ไข') . 'ข้อมูลที่นี่มีผลกับรายงานจริงของครู ระบบจะบันทึกข้อมูลก่อน/หลังไว้ในประวัติการใช้งาน - โปรดตรวจสอบความถูกต้องก่อนบันทึก') ?>
 <?php endif; ?>
 
 <?php if ($action === 'edit' && !$formFields && !$hasPassword): ?>
   <div class="card">
-    <?= admin_notice('info', 'lock', '<b>ตารางนี้ไม่มีคอลัมน์ที่แก้ไขได้:</b> ทุกคอลัมน์เป็นคีย์หลัก (หรือคอลัมน์ที่ระบบสร้างอัตโนมัติ) หากต้องการเปลี่ยนข้อมูล ให้ลบแถวเดิมแล้วเพิ่มแถวใหม่จากหน้าข้อมูลตาราง') ?>
+    <?= admin_notice('info', 'lock', '<b>ตารางนี้ไม่มีคอลัมน์ที่แก้ไขได้</b> ทุกคอลัมน์เป็นคีย์หลัก (หรือคอลัมน์ที่ระบบสร้างอัตโนมัติ) หากต้องการเปลี่ยนข้อมูล ให้ลบแถวเดิมแล้วเพิ่มแถวใหม่จากหน้าข้อมูลตาราง') ?>
     <a class="btn btn-line" href="<?= h($backUrl) ?>"><?= ui_icon('arrow') ?>กลับหน้าข้อมูลตาราง</a>
   </div>
 <?php else: ?>
@@ -227,7 +227,7 @@ page_head(($action === 'create' ? 'เพิ่มข้อมูล' : 'แก�
 
     <?php if ($action === 'create' && $autoCols): ?>
       <p class="hint" style="margin:0 0 .9rem">
-        <?= ui_icon('shield') ?> คอลัมน์ที่ระบบสร้างให้อัตโนมัติ: <span class="mono"><?= h(implode(', ', $autoCols)) ?></span>
+        <?= ui_icon('shield') ?> คอลัมน์ที่ระบบสร้างให้อัตโนมัติ <span class="mono"><?= h(implode(', ', $autoCols)) ?></span>
       </p>
     <?php endif; ?>
 

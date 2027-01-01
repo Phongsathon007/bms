@@ -31,6 +31,9 @@ function ui_icon(string $name, string $class = 'ico'): string
         'shield'   => '<path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
         'search'   => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
         'filter'   => '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
+        'chart'    => '<path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/>',
+        'panel-collapse' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m16 9-3 3 3 3"/>',
+        'panel-expand'   => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m12 9 3 3-3 3"/>',
     ];
     $path = $icons[$name] ?? '';
     if ($path === '') {
@@ -56,6 +59,7 @@ function page_head(string $title, ?array $user = null): void
 
     $homeOn    = in_array($script, ['dashboard.php', 'report.php', 'create_report.php'], true);
     $reviewOn  = in_array($script, ['review.php', 'review_list.php'], true);
+    $summaryOn = in_array($script, ['summary.php', 'summary_print.php'], true);
     $profileOn = $script === 'profile.php';
     $yearOn    = $script === 'academic_year.php';
     $passOn    = $script === 'password.php';
@@ -65,8 +69,9 @@ function page_head(string $title, ?array $user = null): void
     $isAdmin    = $user && ($user['role'] ?? '') === 'ADMIN';
     $inAdminDir = $base === '../';
     $adminOn    = [
-        'overview' => $inAdminDir && $script === 'index.php',
-        'tables'   => $inAdminDir && in_array($script, ['tables.php', 'table.php', 'row.php'], true),
+        'overview'    => $inAdminDir && $script === 'index.php',
+        'departments' => $inAdminDir && $script === 'departments.php',
+        'tables'      => $inAdminDir && in_array($script, ['tables.php', 'table.php', 'row.php'], true),
         'backup'   => $inAdminDir && $script === 'backup.php',
         'restore'  => $inAdminDir && $script === 'restore.php',
         'audit'    => $inAdminDir && $script === 'audit.php',
@@ -90,10 +95,22 @@ function page_head(string $title, ?array $user = null): void
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b4634">
+<script>
+(function () {
+  try {
+    var v = localStorage.getItem('bms.sidebar.collapsed');
+    var collapsed = v === null
+      ? window.matchMedia('(max-width:1279px)').matches
+      : v === '1';
+    if (collapsed) document.documentElement.classList.add('nav-collapsed');
+  } catch (e) {}
+})();
+</script>
 <title><?= h($title) ?> - <?= h(APP_TITLE) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="<?= $base ?>assets/LOGO_BMS.png">
 <link rel="stylesheet" href="<?= $base ?>assets/app.css?v=<?= @filemtime(__DIR__ . '/../assets/app.css') ?: '1' ?>">
 </head>
 <body class="<?= $user ? 'app' : 'auth' ?>">
@@ -101,60 +118,69 @@ function page_head(string $title, ?array $user = null): void
 
 <?php if ($user): ?>
 <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
-  <a class="side-brand" href="<?= $base ?>dashboard.php">
-    <span class="crest">บ.</span>
+  <a class="side-brand" href="<?= $base ?>dashboard.php" aria-label="<?= h(SCHOOL_NAME . ' - ' . APP_TITLE) ?>" data-tip="<?= h(SCHOOL_NAME) ?>">
+    <span class="crest crest--img"><img src="<?= $base ?>assets/LOGO_BMS.png" alt="<?= h(SCHOOL_NAME) ?>"></span>
     <span class="side-brand-copy">
       <b><?= h(SCHOOL_NAME) ?></b>
       <small><?= h(APP_TITLE) ?></small>
     </span>
   </a>
 
+
   <nav class="side-nav">
     <span class="side-label">เมนูหลัก</span>
-    <a class="<?= $homeOn ? 'is-active' : '' ?>" href="<?= $base ?>dashboard.php"<?= $homeOn ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $homeOn ? 'is-active' : '' ?>" href="<?= $base ?>dashboard.php" aria-label="หน้าหลัก" data-tip="หน้าหลัก"<?= $homeOn ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('home') ?><span>หน้าหลัก</span>
     </a>
     <?php if (is_manager($user)): ?>
-    <a class="<?= $reviewOn ? 'is-active' : '' ?>" href="<?= $base ?>review_list.php"<?= $reviewOn ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $reviewOn ? 'is-active' : '' ?>" href="<?= $base ?>review_list.php" aria-label="รายงานในกลุ่มสาระ" data-tip="รายงานในกลุ่มสาระ"<?= $reviewOn ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('report') ?><span>รายงานในกลุ่มสาระ</span>
     </a>
     <?php endif; ?>
+    <?php if (can_view_summary($user)): ?>
+    <a class="<?= $summaryOn ? 'is-active' : '' ?>" href="<?= $base ?>summary.php" aria-label="รายงานสรุป" data-tip="รายงานสรุป"<?= $summaryOn ? ' aria-current="page"' : '' ?>>
+      <?= ui_icon('chart') ?><span>รายงานสรุป</span>
+    </a>
+    <?php endif; ?>
     <?php if ($canProfile): ?>
-    <a class="<?= $profileOn ? 'is-active' : '' ?>" href="<?= $base ?>profile.php"<?= $profileOn ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $profileOn ? 'is-active' : '' ?>" href="<?= $base ?>profile.php" aria-label="ข้อมูลส่วนตัว" data-tip="ข้อมูลส่วนตัว"<?= $profileOn ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('user') ?><span>ข้อมูลส่วนตัว</span>
     </a>
     <?php endif; ?>
     <?php if ($user && can_set_year($user)): ?>
-    <a class="<?= $yearOn ? 'is-active' : '' ?>" href="<?= $base ?>academic_year.php"<?= $yearOn ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $yearOn ? 'is-active' : '' ?>" href="<?= $base ?>academic_year.php" aria-label="ปีการศึกษา" data-tip="ปีการศึกษา"<?= $yearOn ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('calendar') ?><span>ปีการศึกษา</span>
     </a>
     <?php endif; ?>
-    <a class="<?= $passOn ? 'is-active' : '' ?>" href="<?= $base ?>password.php"<?= $passOn ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $passOn ? 'is-active' : '' ?>" href="<?= $base ?>password.php" aria-label="เปลี่ยนรหัสผ่าน" data-tip="เปลี่ยนรหัสผ่าน"<?= $passOn ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('key') ?><span>เปลี่ยนรหัสผ่าน</span>
     </a>
 
     <?php if ($isAdmin): ?>
     <span class="side-label">ผู้ดูแลระบบ</span>
-    <a class="<?= $adminOn['overview'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/index.php"<?= $adminOn['overview'] ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $adminOn['overview'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/index.php" aria-label="ภาพรวมฐานข้อมูล" data-tip="ภาพรวมฐานข้อมูล"<?= $adminOn['overview'] ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('db') ?><span>ภาพรวมฐานข้อมูล</span>
     </a>
-    <a class="<?= $adminOn['tables'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/tables.php"<?= $adminOn['tables'] ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $adminOn['departments'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/departments.php" aria-label="ประธานกลุ่มสาระ" data-tip="ประธานกลุ่มสาระ"<?= $adminOn['departments'] ? ' aria-current="page"' : '' ?>>
+      <?= ui_icon('user') ?><span>ประธานกลุ่มสาระ</span>
+    </a>
+    <a class="<?= $adminOn['tables'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/tables.php" aria-label="ตารางทั้งหมด" data-tip="ตารางทั้งหมด"<?= $adminOn['tables'] ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('list') ?><span>ตารางทั้งหมด</span>
     </a>
-    <a class="<?= $adminOn['backup'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/backup.php"<?= $adminOn['backup'] ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $adminOn['backup'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/backup.php" aria-label="สำรองข้อมูล" data-tip="สำรองข้อมูล"<?= $adminOn['backup'] ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('download') ?><span>สำรองข้อมูล</span>
     </a>
-    <a class="<?= $adminOn['restore'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/restore.php"<?= $adminOn['restore'] ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $adminOn['restore'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/restore.php" aria-label="กู้คืนข้อมูล" data-tip="กู้คืนข้อมูล"<?= $adminOn['restore'] ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('upload') ?><span>กู้คืนข้อมูล</span>
     </a>
-    <a class="<?= $adminOn['audit'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/audit.php"<?= $adminOn['audit'] ? ' aria-current="page"' : '' ?>>
+    <a class="<?= $adminOn['audit'] ? 'is-active' : '' ?>" href="<?= $base ?>admin/audit.php" aria-label="ประวัติการใช้งาน" data-tip="ประวัติการใช้งาน"<?= $adminOn['audit'] ? ' aria-current="page"' : '' ?>>
       <?= ui_icon('history') ?><span>ประวัติการใช้งาน</span>
     </a>
     <?php endif; ?>
   </nav>
 
   <div class="side-foot">
-    <div class="side-user">
+    <div class="side-user" data-tip="<?= h($displayName . ' · ' . role_label($user['role'])) ?>">
       <span class="avatar"><?= $initial !== '' ? h($initial) : ui_icon('user') ?></span>
       <span class="side-user-copy">
         <b><?= h($displayName) ?></b>
@@ -163,11 +189,12 @@ function page_head(string $title, ?array $user = null): void
     </div>
     <form class="logout-form" method="post" action="<?= $base ?>logout.php">
       <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
-      <button class="side-logout" type="submit"><?= ui_icon('logout') ?><span>ออกจากระบบ</span></button>
+      <button class="side-logout" type="submit" aria-label="ออกจากระบบ" data-tip="ออกจากระบบ"><?= ui_icon('logout') ?><span>ออกจากระบบ</span></button>
     </form>
   </div>
 </aside>
 <div class="scrim" data-nav-close aria-hidden="true"></div>
+<div class="side-tip" id="sideTip" aria-hidden="true" hidden></div>
 
 <div class="app-body">
   <header class="topbar">
@@ -175,28 +202,30 @@ function page_head(string $title, ?array $user = null): void
       <?= ui_icon('menu') ?>
     </button>
     <a class="topbar-brand" href="<?= $base ?>dashboard.php">
-      <span class="crest crest-sm">บ.</span>
+      <span class="crest crest-sm crest--img"><img src="<?= $base ?>assets/LOGO_BMS.png" alt="<?= h(SCHOOL_NAME) ?>"></span>
       <span><?= h(SCHOOL_NAME) ?></span>
     </a>
-    <div class="topbar-greet">
-      <span>ยินดีต้อนรับกลับ</span>
-      <b><?= h($displayName) ?></b>
-    </div>
+    <button class="side-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="ย่อเมนูด้านซ้าย">
+      <?= ui_icon('panel-collapse', 'ico ico-when-open') ?>
+      <?= ui_icon('panel-expand', 'ico ico-when-collapsed') ?>
+    </button>
     <div class="topbar-spacer"></div>
-    <?php if ($canProfile): ?>
-    <a class="icon-btn" href="<?= $base ?>profile.php" title="ข้อมูลส่วนตัว">
-      <?= ui_icon('user') ?><span>ข้อมูลส่วนตัว</span>
-    </a>
-    <?php endif; ?>
-    <a class="icon-btn" href="<?= $base ?>password.php" title="เปลี่ยนรหัสผ่าน">
-      <?= ui_icon('key') ?><span>เปลี่ยนรหัสผ่าน</span>
-    </a>
-    <form class="logout-form" method="post" action="<?= $base ?>logout.php">
-      <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
-      <button class="icon-btn icon-btn-danger" type="submit" title="ออกจากระบบ">
-        <?= ui_icon('logout') ?><span>ออกจากระบบ</span>
-      </button>
-    </form>
+    <div class="topbar-account">
+      <?php if ($canProfile): ?>
+      <a class="icon-btn" href="<?= $base ?>profile.php" title="ข้อมูลส่วนตัว" aria-label="ข้อมูลส่วนตัว">
+        <?= ui_icon('user') ?><span>ข้อมูลส่วนตัว</span>
+      </a>
+      <?php endif; ?>
+      <a class="icon-btn" href="<?= $base ?>password.php" title="เปลี่ยนรหัสผ่าน" aria-label="เปลี่ยนรหัสผ่าน">
+        <?= ui_icon('key') ?><span>เปลี่ยนรหัสผ่าน</span>
+      </a>
+      <form class="logout-form" method="post" action="<?= $base ?>logout.php">
+        <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+        <button class="icon-btn icon-btn-danger" type="submit" title="ออกจากระบบ" aria-label="ออกจากระบบ">
+          <?= ui_icon('logout') ?><span>ออกจากระบบ</span>
+        </button>
+      </form>
+    </div>
   </header>
   <main id="main" class="page">
 <?php else: ?>
@@ -267,19 +296,116 @@ function page_foot(): void
     <script>
     (function () {
       var body = document.body;
+      var root = document.documentElement;
+      var sidebar = document.getElementById('sidebar');
       var btn = document.querySelector('.menu-btn');
+      var toggle = document.querySelector('.side-toggle');
       var scrim = document.querySelector('[data-nav-close]');
+      var tip = document.getElementById('sideTip');
+      var mqDesktop = window.matchMedia('(min-width: 1024px)');
+      var mqWide = window.matchMedia('(min-width: 1280px)');
+      var KEY = 'bms.sidebar.collapsed';
+
+      function stored() {
+        try {
+          var v = localStorage.getItem(KEY);
+          return v === '1' ? true : v === '0' ? false : null;
+        } catch (e) { return null; }
+      }
+      function save(v) {
+        try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {}
+      }
+
+      /* ---------- mobile drawer ---------- */
       function setOpen(open) {
         body.classList.toggle('nav-open', open);
         if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) hideTip();
       }
       if (btn) btn.addEventListener('click', function () { setOpen(!body.classList.contains('nav-open')); });
       if (scrim) scrim.addEventListener('click', function () { setOpen(false); });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
       document.querySelectorAll('.side-nav a').forEach(function (a) {
-        a.addEventListener('click', function () { if (window.innerWidth < 1024) setOpen(false); });
+        a.addEventListener('click', function () { if (!mqDesktop.matches) setOpen(false); });
       });
-      window.addEventListener('resize', function () { if (window.innerWidth >= 1024) setOpen(false); });
+      function onDesktopChange() {
+        if (mqDesktop.matches) setOpen(false);
+        hideTip();
+      }
+      if (mqDesktop.addEventListener) mqDesktop.addEventListener('change', onDesktopChange);
+      else if (mqDesktop.addListener) mqDesktop.addListener(onDesktopChange);
+
+      /* ---------- desktop collapse (icon rail) ---------- */
+      function isCollapsed() { return root.classList.contains('nav-collapsed'); }
+      function syncToggle() {
+        if (!toggle) return;
+        var collapsed = isCollapsed();
+        toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        toggle.setAttribute('aria-label', collapsed ? 'ขยายเมนูด้านซ้าย' : 'ย่อเมนูด้านซ้าย');
+      }
+      function setCollapsed(v) {
+        root.classList.toggle('nav-collapsed', v);
+        syncToggle();
+        hideTip();
+      }
+      // ยังไม่เคยเลือกเอง: หุบอัตโนมัติเมื่อจอแคบกว่า 1280px
+      function applyAuto() {
+        if (stored() === null) setCollapsed(!mqWide.matches);
+      }
+      applyAuto();
+      syncToggle();
+      if (toggle) toggle.addEventListener('click', function () {
+        if (!mqDesktop.matches) return;
+        setCollapsed(!isCollapsed());
+        save(isCollapsed());
+      });
+      if (mqWide.addEventListener) mqWide.addEventListener('change', applyAuto);
+      else if (mqWide.addListener) mqWide.addListener(applyAuto);
+
+      /* ---------- tooltip (เฉพาะตอนหุบ) ---------- */
+      var tipEl = null;
+      function placeTip(el) {
+        var r = el.getBoundingClientRect();
+        var h = tip.offsetHeight;
+        var top = Math.max(8, Math.min(window.innerHeight - h - 8, r.top + r.height / 2 - h / 2));
+        tip.style.left = Math.round(r.right + 12) + 'px';
+        tip.style.top = Math.round(top) + 'px';
+      }
+      function hideTip() {
+        if (!tip) return;
+        tip.classList.remove('is-on');
+        tip.hidden = true;
+        tipEl = null;
+      }
+      function showTip(el) {
+        if (!tip || !isCollapsed() || !mqDesktop.matches) return;
+        var text = el.getAttribute('data-tip');
+        if (!text) return;
+        tipEl = el;
+        tip.textContent = text;
+        tip.hidden = false;
+        tip.classList.remove('is-on');
+        placeTip(el);
+        tip.classList.add('is-on');
+      }
+      if (sidebar && tip) {
+        sidebar.querySelectorAll('[data-tip]').forEach(function (el) {
+          el.addEventListener('mouseenter', function () { showTip(el); });
+          el.addEventListener('mouseleave', hideTip);
+          el.addEventListener('focus', function () { showTip(el); });
+          el.addEventListener('blur', hideTip);
+        });
+        // เลื่อน sidebar / จบ transition ความกว้าง: ขยับ tooltip ให้เกาะไอคอนเดิม
+        sidebar.addEventListener('scroll', function () {
+          if (tipEl && !tip.hidden) placeTip(tipEl);
+        }, { passive: true });
+        sidebar.addEventListener('transitionend', function (e) {
+          if (e.target === sidebar && e.propertyName === 'width' && tipEl && !tip.hidden) placeTip(tipEl);
+        });
+      }
+      window.addEventListener('resize', hideTip);
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { setOpen(false); hideTip(); }
+      });
     })();
     </script>
 <?php else: ?>

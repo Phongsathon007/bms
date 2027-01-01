@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        flash('ลบข้อมูลไม่สำเร็จ: ' . admin_db_error($e), 'err');
+        flash('ลบข้อมูลไม่สำเร็จ ' . admin_db_error($e), 'err');
     }
     redirect($backUrl);
 }
@@ -100,7 +100,7 @@ page_head($meta['label'] . ' · ' . $name, $user);
     <div class="page-meta">
       <?= admin_type_tags($meta) ?>
       <?php if ($meta['pk']): ?>
-        <span class="tag tag-neutral">PK: <span class="mono"><?= h(implode(', ', $meta['pk'])) ?></span></span>
+        <span class="tag tag-neutral">PK <span class="mono"><?= h(implode(', ', $meta['pk'])) ?></span></span>
       <?php endif; ?>
       <span class="tag tag-neutral"><?= number_format($browse['total']) ?> แถว</span>
       <span class="tag tag-neutral"><?= $colCount ?> คอลัมน์</span>
@@ -115,17 +115,17 @@ page_head($meta['label'] . ' · ' . $name, $user);
 </div>
 
 <?php if ($meta['is_view']): ?>
-  <?= admin_notice('neutral', 'eye', '<b>VIEW อ่านได้อย่างเดียว:</b> ข้อมูลในมุมมองนี้คำนวณจากตารางจริงโดยอัตโนมัติ ไม่สามารถเพิ่ม แก้ไข หรือลบจากหน้านี้ได้ - หากต้องการแก้ไข ให้ไปที่ตารางต้นทาง') ?>
+  <?= admin_notice('neutral', 'eye', '<b>VIEW อ่านได้อย่างเดียว</b> ข้อมูลในมุมมองนี้คำนวณจากตารางจริงโดยอัตโนมัติ ไม่สามารถเพิ่ม แก้ไข หรือลบจากหน้านี้ได้ - หากต้องการแก้ไข ให้ไปที่ตารางต้นทาง') ?>
 <?php elseif ($meta['is_internal']): ?>
   <?php if ($name === 'id_sequence'): ?>
-    <?= admin_notice('neutral', 'shield', '<b>ตารางภายในของระบบ (อ่านได้อย่างเดียว):</b> <code class="mono">id_sequence</code> เก็บเลขลำดับล่าสุดของแต่ละคำนำหน้าเพื่อสร้างรหัสข้อความ (เช่น <code class="mono">teacher001</code>) โดยไม่ใช้เลขซ้ำแม้ลบแถวล่าสุด - ระบบปรับค่าตารางนี้อัตโนมัติเมื่อเพิ่มข้อมูลและหลังกู้คืน') ?>
+    <?= admin_notice('neutral', 'shield', '<b>ตารางภายในของระบบ (อ่านได้อย่างเดียว)</b> <code class="mono">id_sequence</code> เก็บเลขลำดับล่าสุดของแต่ละคำนำหน้าเพื่อสร้างรหัสข้อความ (เช่น <code class="mono">teacher001</code>) โดยไม่ใช้เลขซ้ำแม้ลบแถวล่าสุด - ระบบปรับค่าตารางนี้อัตโนมัติเมื่อเพิ่มข้อมูลและหลังกู้คืน') ?>
   <?php else: ?>
-    <?= admin_notice('neutral', 'shield', '<b>ตารางภายในของระบบ (อ่านได้อย่างเดียว):</b> <code class="mono">admin_audit_log</code> ถูกบันทึกโดยระบบอัตโนมัติทุกครั้งที่มีการเพิ่ม/แก้ไข/ลบ/สำรอง/กู้คืนข้อมูล และจะคงอยู่แม้กู้คืนฐานข้อมูล') ?>
+    <?= admin_notice('neutral', 'shield', '<b>ตารางภายในของระบบ (อ่านได้อย่างเดียว)</b> <code class="mono">admin_audit_log</code> ถูกบันทึกโดยระบบอัตโนมัติทุกครั้งที่มีการเพิ่ม/แก้ไข/ลบ/สำรอง/กู้คืนข้อมูล และจะคงอยู่แม้กู้คืนฐานข้อมูล') ?>
   <?php endif; ?>
 <?php elseif (!$meta['writable']): ?>
-  <?= admin_notice('warn', 'alert', '<b>ตารางนี้ไม่มีคีย์หลัก:</b> ระบบจึงแสดงข้อมูลให้ดูอย่างเดียว ไม่รองรับการเพิ่ม/แก้ไข/ลบผ่านหน้าเว็บ') ?>
+  <?= admin_notice('warn', 'alert', '<b>ตารางนี้ไม่มีคีย์หลัก</b> ระบบจึงแสดงข้อมูลให้ดูอย่างเดียว ไม่รองรับการเพิ่ม/แก้ไข/ลบผ่านหน้าเว็บ') ?>
 <?php elseif (admin_is_transaction_table($name)): ?>
-  <?= admin_notice('warn', 'alert', '<b>ตารางข้อมูลธุรกรรมของรายงาน:</b> การเพิ่ม/แก้ไข/ลบข้อมูลในตารางนี้มีผลกับรายงานจริงของครู (รวมถึงยอดสรุปใน VIEW) - ระบบบันทึกข้อมูลก่อน/หลังทุกครั้งไว้ในประวัติการใช้งาน และแนะนำให้สำรองข้อมูลก่อนแก้ไข') ?>
+  <?= admin_notice('warn', 'alert', '<b>ตารางข้อมูลธุรกรรมของรายงาน</b> การเพิ่ม/แก้ไข/ลบข้อมูลในตารางนี้มีผลกับรายงานจริงของครู (รวมถึงยอดสรุปใน VIEW) - ระบบบันทึกข้อมูลก่อน/หลังทุกครั้งไว้ในประวัติการใช้งาน และแนะนำให้สำรองข้อมูลก่อนแก้ไข') ?>
 <?php endif; ?>
 
 <div class="card">

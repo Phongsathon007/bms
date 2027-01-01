@@ -44,10 +44,20 @@ if ($deptId !== '') {
     }
 }
 
+$validStatuses = ['DRAFT', 'PENDING', 'REVISION', 'APPROVED'];
+$status = trim((string)($_GET['status'] ?? ''));
+if (!in_array($status, $validStatuses, true)) {
+    $status = '';
+}
+
 $where  = ['1 = 1'];
 $params = [];
 $where[]  = 'r.academic_year = ?';
 $params[] = $yearBe;
+if ($status !== '') {
+    $where[]  = 'r.status = ?';
+    $params[] = $status;
+}
 if ($canAllDepts) {
     if ($deptId !== '') {
         $where[]  = 't.dept_id = ?';
@@ -72,7 +82,7 @@ $rows = all(
 );
 
 $yearText = (string)$yearBe;
-$hasFilters = ($canAllDepts && $deptId !== '');
+$hasFilters = ($canAllDepts && $deptId !== '') || $status !== '' || $yearBe !== active_year();
 
 page_head('รายงานในกลุ่มสาระ', $user);
 ?>
@@ -90,7 +100,7 @@ page_head('รายงานในกลุ่มสาระ', $user);
   <form method="get" action="review_list.php" class="rl-filters" id="reviewFilters">
     <div class="field">
       <label for="rl-year">ปีการศึกษา</label>
-      <select id="rl-year" name="year_be" onchange="this.form.submit()">
+      <select id="rl-year" name="year_be">
         <?php foreach ($years as $y): ?>
           <option value="<?= (int)$y ?>" <?= (int)$y === $yearBe ? 'selected' : '' ?>>
             <?= (int)$y ?>
@@ -101,7 +111,7 @@ page_head('รายงานในกลุ่มสาระ', $user);
     <?php if ($canAllDepts): ?>
     <div class="field">
       <label for="rl-dept">กลุ่มสาระการเรียนรู้</label>
-      <select id="rl-dept" name="dept_id" onchange="this.form.submit()">
+      <select id="rl-dept" name="dept_id">
         <option value="">ทุกกลุ่มสาระการเรียนรู้</option>
         <?php foreach ($depts as $d): ?>
           <option value="<?= h((string)$d['dept_id']) ?>" <?= (string)$d['dept_id'] === $deptId ? 'selected' : '' ?>>
@@ -111,14 +121,25 @@ page_head('รายงานในกลุ่มสาระ', $user);
       </select>
     </div>
     <?php endif; ?>
-    <noscript><button class="btn btn-sm" type="submit">แสดง</button></noscript>
+    <div class="field">
+      <label for="rl-status">สถานะรายงาน</label>
+      <select id="rl-status" name="status">
+        <option value="">ทุกสถานะ</option>
+        <?php foreach ($validStatuses as $st): ?>
+          <option value="<?= h($st) ?>" <?= $st === $status ? 'selected' : '' ?>>
+            <?= h(status_label($st)) ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="rl-filter-actions">
+      <button class="btn" type="submit">กรอง</button>
+      <a class="btn btn-line" href="review_list.php">ล้าง</a>
+    </div>
   </form>
 
   <div class="card-head" style="margin-top:1.15rem">
     <h2>รายการรายงาน <span class="count-pill"><?= count($rows) ?></span></h2>
-    <?php if ($hasFilters): ?>
-      <a class="link-arrow" href="<?= h(review_list_url(['year_be' => $yearBe])) ?>">ล้างตัวกรอง <?= ui_icon('arrow') ?></a>
-    <?php endif; ?>
   </div>
 
   <?php if (!$rows): ?>

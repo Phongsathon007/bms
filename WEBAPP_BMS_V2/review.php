@@ -8,7 +8,7 @@ if (!is_manager($user)) {
 
 $id = trim((string)($_GET['id'] ?? ''));
 $r = one(
-    'SELECT r.*, t.prefix, t.teacher_name, t.hire_date, t.dept_id, d.dept_name
+    'SELECT r.*, t.prefix, t.gender, t.teacher_name, t.hire_date, t.eduTF, t.dept_id, d.dept_name
        FROM TBReport r
        JOIN TBTeacher t      ON t.teacher_id = r.teacher_id
        JOIN TBDepartment d   ON d.dept_id = t.dept_id
@@ -62,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect('dashboard.php');
         }
     } catch (Throwable $e) {
-        flash('ทำรายการไม่สำเร็จ: ' . $e->getMessage(), 'err');
+        flash('ทำรายการไม่สำเร็จ ' . $e->getMessage(), 'err');
     }
     redirect('dashboard.php');
 }
@@ -78,7 +78,10 @@ $teachings = all(
       ORDER BY tt.semester, s.subject_id, tt.class_level',
     [$id]
 );
-$activities = all('SELECT * FROM TBActivity WHERE report_id = ? ORDER BY semester', [$id]);
+$activitiesBySem = [];
+foreach (all('SELECT * FROM TBActivity WHERE report_id = ? ORDER BY semester', [$id]) as $ar) {
+    $activitiesBySem[(int)$ar['semester']] = $ar;
+}
 $sup = one(
     'SELECT s.*, b.dept_name AS buddy_dept_name, c.dept_name AS coach_dept_name
        FROM TBSupervision s
@@ -90,6 +93,21 @@ $sup = one(
 );
 $seminar = one('SELECT * FROM TBSeminar WHERE report_id = ?', [$id]);
 $refl = one('SELECT * FROM TBReflection WHERE report_id = ?', [$id]) ?? [];
+
+$levels = class_levels();
+$shortLevel = static function (string $lv) use ($levels): string {
+    $lbl = (string)($levels[$lv] ?? $lv);
+    return (string)preg_replace('/^มัธยมศึกษาปีที่\s*/u', 'ม.', $lbl);
+};
+$teachBySem = [1 => [], 2 => []];
+foreach ($teachings as $t) {
+    $sKey = ((int)($t['semester'] ?? 1) === 2) ? 2 : 1;
+    $teachBySem[$sKey][] = $t;
+}
+$hireYearTh = !empty($r['hire_date']) ? ((int)date('Y', strtotime($r['hire_date'])) + 543) : null;
+$expValue   = experience_from($r['hire_date']);
+$eduTFLabel = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรงกับวิชาเอกและความถนัด' : 'ไม่ตรงกับวิชาเอก';
+$isGuidance = is_guidance_dept($r['dept_id'] ?? '', $r['dept_name'] ?? '');
 
 page_head('ตรวจรายงาน ' . teacher_name($r), $user);
 ?>
@@ -106,118 +124,355 @@ page_head('ตรวจรายงาน ' . teacher_name($r), $user);
     </div>
   </div>
   <div class="page-actions no-print">
-    <a class="btn btn-line btn-sm" href="dashboard.php"><?= ui_icon('home') ?>หน้าหลัก</a>
+    <a class="btn btn-line btn-sm" href="review_list.php"><?= ui_icon('list') ?>รายการรายงาน</a>
     <a class="btn btn-sm" href="print.php?id=<?= h(rawurlencode($id)) ?>" target="_blank"><?= ui_icon('report') ?>พิมพ์ / PDF</a>
   </div>
 </div>
 
 <?php if ($r['status'] === 'REVISION' && $r['revision_note']): ?>
-  <div class="flash flash-err">ส่งคืน: <?= h($r['revision_note']) ?></div>
+  <div class="flash flash-err">ส่งคืน <?= h($r['revision_note']) ?></div>
 <?php endif; ?>
 
-<div class="card">
-  <div class="card-head"><h2>1. ข้อมูลพื้นฐานของครู</h2></div>
+<!-- ส่วนที่ 1 -->
+<div class="card rv-section">
+  <h2 class="rv-sec-title">ส่วนที่ 1 ข้อมูลครูผู้สอน และการพัฒนาตนเอง</h2>
+  <div class="part-stack">
+    <section class="part-card part-card--green">
+      <div class="part-head">
+        <span class="part-tag">ตอนที่ 1</span>
+        <h3 class="part-title">ข้อมูลครูผู้สอน</h3>
+      </div>
+      <dl class="ro-info-grid">
+        <div class="ro-info-item">
+          <dt>รหัสครู</dt>
+          <dd><?= h((string)$r['teacher_id']) ?></dd>
+        </div>
+        <div class="ro-info-item">
+          <dt>ชื่อ - นามสกุล</dt>
+          <dd><?= h(teacher_name($r)) ?></dd>
+        </div>
+        <div class="ro-info-item">
+          <dt>เพศ</dt>
+          <dd><?= h(trim((string)($r['gender'] ?? '')) !== '' ? (string)$r['gender'] : '-') ?></dd>
+        </div>
+        <div class="ro-info-item">
+          <dt>กลุ่มสาระการเรียนรู้ / กลุ่มงานที่สังกัด</dt>
+          <dd><?= h(trim((string)($r['dept_name'] ?? '')) !== '' ? (string)$r['dept_name'] : '-') ?></dd>
+        </div>
+        <div class="ro-info-item">
+          <dt>ปี พ.ศ. ที่บรรจุ</dt>
+          <dd><?= $hireYearTh ? 'พ.ศ. ' . $hireYearTh : '-' ?></dd>
+        </div>
+        <div class="ro-info-item">
+          <dt>ประสบการณ์สอน</dt>
+          <dd class="ro-info-val--exp"><?= $expValue !== null ? h(num($expValue)) . ' ปี' : '-' ?></dd>
+        </div>
+        <div class="ro-info-item">
+          <dt>การปฏิบัติการสอนเทียบกับวิชาเอก</dt>
+          <dd><?= h($eduTFLabel) ?></dd>
+        </div>
+      </dl>
+    </section>
 
-  <h3>1.1 รายวิชาและระดับชั้นที่สอน</h3>
-  <?php if (!$teachings): ?>
-    <p class="muted">- ยังไม่กรอกข้อมูล -</p>
-  <?php else: ?>
-  <table>
-    <thead><tr><th>ภาค</th><th>รายวิชา</th><th>ระดับชั้น</th><th class="num">ห้อง</th><th class="num">คาบ/สัปดาห์</th></tr></thead>
-    <tbody>
-    <?php foreach ($teachings as $a): ?>
-      <tr>
-        <td><?= (int)$a['semester'] ?></td>
-        <td><?= h($a['subject_id'] . ' ' . $a['subject_name']) ?></td>
-        <td><?= h($a['class_level']) ?></td>
-        <td class="num"><?= (int)$a['room_times'] ?></td>
-        <td class="num"><?= (int)$a['period_times'] ?></td>
-      </tr>
-    <?php endforeach; ?>
-    </tbody>
-  </table>
-  <?php endif; ?>
-
-  <h3>กิจกรรมตามหลักสูตร</h3>
-  <?php if (!$activities): ?>
-    <p class="muted">- ยังไม่กรอกข้อมูล -</p>
-  <?php else: ?>
-  <table>
-    <thead><tr><th>ภาค</th><th class="num">กิจกรรมพัฒนาผู้เรียน</th><th class="num">ลดเวลาเรียน-เพิ่มเวลารู้</th><th class="num">ลูกเสืออาสา</th></tr></thead>
-    <tbody>
-    <?php foreach ($activities as $act): ?>
-      <tr>
-        <td><?= (int)$act['semester'] ?></td>
-        <td class="num"><?= (int)$act['activity_1'] ?> ครั้ง</td>
-        <td class="num"><?= (int)$act['activity_2'] ?> ครั้ง</td>
-        <td class="num"><?= (int)$act['activity_3'] ?> ครั้ง</td>
-      </tr>
-    <?php endforeach; ?>
-    </tbody>
-  </table>
-  <?php endif; ?>
-
-  <h3>1.2 การรับนิเทศ</h3>
-  <?php if (!$sup): ?><p class="muted">- ยังไม่กรอกข้อมูล -</p><?php else: ?>
-  <table>
-    <thead><tr><th>แหล่งนิเทศ</th><th>รายละเอียด</th><th class="num">ครั้ง/ปี</th></tr></thead>
-    <tbody>
-      <tr>
-        <td>นักวิชาการ/ศึกษานิเทศก์</td>
-        <td><?= h(($sup['agency'] ?? '') !== '' && $sup['agency'] !== null ? $sup['agency'] : '-') ?></td>
-        <td class="num"><?= (int)$sup['agency_times'] ?></td>
-      </tr>
-      <tr>
-        <td>เพื่อนครู หัวหน้ากลุ่มสาระ และผู้บริหาร</td>
-        <td>เพื่อนครู: <?= h($sup['buddy_dept_name'] ?? '-') ?> · หัวหน้ากลุ่มสาระ: <?= h($sup['coach_dept_name'] ?? '-') ?></td>
-        <td class="num"><?= (int)$sup['coach_buddy_times'] + (int)$sup['chair_times'] ?></td>
-      </tr>
-    </tbody>
-  </table>
-  <?php endif; ?>
-
-  <h3>1.3 การพัฒนาตนเอง</h3>
-  <p class="muted">ประสบการณ์สอน <?= h(num(effective_experience($r))) ?> ปี ·
-     อบรม <?= (int)($seminar['training_times'] ?? 0) ?> ครั้ง ·
-     <?= h(num($seminar['training_hours'] ?? 0)) ?> ชั่วโมง</p>
+    <section class="part-card part-card--pink">
+      <div class="part-head">
+        <span class="part-tag">ตอนที่ 2</span>
+        <h3 class="part-title">ข้อมูลการอบรมพัฒนาตนเอง</h3>
+      </div>
+      <dl class="rv-kv-grid rv-kv-grid--2">
+        <div class="rv-kv">
+          <dt>จำนวนครั้งที่เข้ารับการอบรม/พัฒนาตนเอง</dt>
+          <dd><strong class="p2-accent-p"><?= (int)($seminar['training_times'] ?? 0) ?></strong> ครั้ง</dd>
+        </div>
+        <div class="rv-kv">
+          <dt>จำนวนชั่วโมงการอบรมรวม</dt>
+          <dd><strong class="p2-accent-p"><?= h(num($seminar['training_hours'] ?? 0)) ?></strong> ชั่วโมง</dd>
+        </div>
+      </dl>
+    </section>
+  </div>
 </div>
 
-<div class="card">
-  <div class="card-head"><h2>2. การจัดทำและการใช้หลักสูตร</h2></div>
+<!-- ส่วนที่ 2 -->
+<div class="card rv-section">
+  <h2 class="rv-sec-title">ส่วนที่ 2 ข้อมูลรายงานการสอนตามหลักสูตรสถานศึกษา</h2>
+  <div class="rv-sem-stack">
+  <?php foreach ([1, 2] as $sem):
+    $semRows = $teachBySem[$sem];
+    $actS = $activitiesBySem[$sem] ?? [];
+    $act1 = (int)($actS['activity_1'] ?? 0);
+    $act2 = (int)($actS['activity_2'] ?? 0);
+    $act3 = (int)($actS['activity_3'] ?? 0);
+    $actSum = $act1 + $act2 + $act3;
+    $sumCredits = 0.0; $sumUnits = 0; $sumPlans = 0; $sumHours = 0; $sumRooms = 0; $sumPeriods = 0.0;
+    foreach ($semRows as $t) {
+        $sumCredits += (float)$t['credits'];
+        $sumUnits   += (int)$t['unit_times'];
+        $sumPlans   += (int)$t['plan_times'];
+        $sumHours   += (int)$t['total_hours'];
+        $sumRooms   += (int)$t['room_times'];
+        $sumPeriods += (float)$t['credits'] * 2 * (int)$t['room_times'];
+    }
+  ?>
+    <div class="rv-sem-block">
+      <div class="rv-sem-head">
+        <span class="rv-sem-pill">ภาคเรียนที่ <?= $sem ?> / ปีการศึกษา <?= (int)$r['academic_year'] ?></span>
+      </div>
+      <div class="part-stack">
+        <!-- ตอนที่ 1 -->
+        <section class="part-card part-card--green">
+          <div class="part-head">
+            <span class="part-tag"><?= $isGuidance ? 'ตอนที่ 1 - 2' : 'ตอนที่ 1' ?></span>
+            <h3 class="part-title"><?= $isGuidance ? 'รายวิชาที่เปิดสอนและจำนวนห้องเรียนในภาคเรียนที่ ' . $sem : 'รายวิชาที่เปิดสอนในภาคเรียนที่ ' . $sem ?></h3>
+          </div>
+          <?php if ($isGuidance): ?>
+            <div class="p2-exempt-box">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+              <span>ครูสังกัด <strong><?= h($r['dept_name'] ?? 'กลุ่มงานแนะแนว') ?></strong> ระบบยกเว้นการกรอกรายวิชาในตอนที่ 1 และตอนที่ 2 (ตรวจสอบข้อมูลใน <strong>ตอนที่ 3 กิจกรรมพัฒนาผู้เรียน</strong> ด้านล่าง)</span>
+            </div>
+          <?php else: ?>
+          <div class="p2-table-wrap">
+            <table class="p2-table">
+              <thead>
+                <tr>
+                  <th>รหัสวิชา</th>
+                  <th>ชื่อรายวิชา</th>
+                  <th>ประเภทวิชา</th>
+                  <th>ระดับชั้น</th>
+                  <th>หน่วยกิต</th>
+                  <th>จำนวนหน่วยการเรียนรู้</th>
+                  <th>จำนวนแผนการสอน</th>
+                  <th>เวลารวม (ชม.)</th>
+                </tr>
+              </thead>
+              <tbody>
+              <?php if (!$semRows): ?>
+                <tr class="p2-empty"><td colspan="8">- ไม่มีรายวิชาในภาคเรียนที่ <?= $sem ?> -</td></tr>
+              <?php else: ?>
+                <?php foreach ($semRows as $row): ?>
+                <tr>
+                  <td class="p2-sync-code"><?= h($row['subject_id']) ?></td>
+                  <td><?= h($row['subject_name']) ?></td>
+                  <td class="p2-sync-type"><?= h($row['subject_type_name'] ?? '-') ?></td>
+                  <td class="p2-sync-level"><?= h($shortLevel((string)$row['class_level'])) ?></td>
+                  <td class="p2-tfoot__val"><?= h(num($row['credits'])) ?></td>
+                  <td class="p2-tfoot__val"><?= (int)$row['unit_times'] ?></td>
+                  <td class="p2-tfoot__val"><?= (int)$row['plan_times'] ?></td>
+                  <td class="p2-tfoot__val"><?= (int)$row['total_hours'] ?></td>
+                </tr>
+                <?php endforeach; ?>
+              <?php endif; ?>
+              </tbody>
+              <?php if ($semRows): ?>
+              <tfoot>
+                <tr class="p2-tfoot">
+                  <td colspan="4" class="p2-tfoot__label">รวมรายวิชาที่สอนในภาคเรียน <span class="p2-accent-g"><?= count($semRows) ?></span> รายวิชา</td>
+                  <td class="p2-tfoot__val"><?= h(num($sumCredits)) ?></td>
+                  <td class="p2-tfoot__val"><?= (int)$sumUnits ?></td>
+                  <td class="p2-tfoot__val"><?= (int)$sumPlans ?></td>
+                  <td class="p2-tfoot__val"><?= (int)$sumHours ?></td>
+                </tr>
+              </tfoot>
+              <?php endif; ?>
+            </table>
+          </div>
+          <?php endif; ?>
+        </section>
 
-  <h3>2.1 หน่วยการเรียนรู้และแผนการจัดการเรียนรู้</h3>
-  <?php if (!$teachings): ?>
-    <p class="muted">- ยังไม่กรอกข้อมูล -</p>
-  <?php else: ?>
-  <table>
-    <thead><tr><th>รายวิชา</th><th>ระดับชั้น</th><th class="num">หน่วย</th><th class="num">แผน</th>
-      <th class="num">ชั่วโมงรวม</th><th class="num">หน่วยกิต</th></tr></thead>
-    <tbody>
-    <?php foreach ($teachings as $t): ?>
-      <tr>
-        <td><?= h($t['subject_id'] . ' ' . $t['subject_name']) ?></td>
-        <td><?= h($t['class_level']) ?></td>
-        <td class="num"><?= (int)$t['unit_times'] ?></td>
-        <td class="num"><?= (int)$t['plan_times'] ?></td>
-        <td class="num"><?= (int)$t['total_hours'] ?></td>
-        <td class="num"><?= h(num($t['credits'])) ?></td>
-      </tr>
-    <?php endforeach; ?>
-    </tbody>
-  </table>
-  <?php endif; ?>
+        <!-- ตอนที่ 2 และ ตอนที่ 3 -->
+        <div class="<?= $isGuidance ? 'p2-split p2-split--single' : 'p2-split' ?>">
+          <?php if (!$isGuidance): ?>
+          <section class="part-card part-card--pink">
+            <div class="part-head">
+              <span class="part-tag">ตอนที่ 2</span>
+              <h3 class="part-title">จำนวนห้องเรียนและคาบรวมต่อสัปดาห์</h3>
+            </div>
+            <div class="p2-table-wrap">
+              <table class="p2-table p2-table--2">
+                <thead>
+                  <tr>
+                    <th>รหัสวิชา</th>
+                    <th>ชื่อรายวิชา</th>
+                    <th>ประเภทวิชา</th>
+                    <th>ระดับชั้น</th>
+                    <th>จำนวนห้อง</th>
+                    <th>คาบรวม/สัปดาห์</th>
+                  </tr>
+                </thead>
+                <tbody>
+                <?php if (!$semRows): ?>
+                  <tr class="p2-empty"><td colspan="6">- ไม่มีรายวิชา -</td></tr>
+                <?php else: ?>
+                  <?php foreach ($semRows as $row):
+                    $rowPeriods = (float)$row['credits'] * 2 * (int)$row['room_times'];
+                  ?>
+                  <tr>
+                    <td class="p2-sync-code"><?= h($row['subject_id']) ?></td>
+                    <td><?= h($row['subject_name']) ?></td>
+                    <td class="p2-sync-type"><?= h($row['subject_type_name'] ?? '-') ?></td>
+                    <td class="p2-sync-level"><?= h($shortLevel((string)$row['class_level'])) ?></td>
+                    <td class="p2-tfoot__val"><?= (int)$row['room_times'] ?></td>
+                    <td>
+                      <div class="p2-period-pill">
+                        <span><?= h(num($rowPeriods)) ?></span>
+                        <span class="p2-period-unit">คาบ</span>
+                      </div>
+                    </td>
+                  </tr>
+                  <?php endforeach; ?>
+                <?php endif; ?>
+                </tbody>
+              </table>
+            </div>
+            <div class="p2-subbar p2-subbar--pink">
+              <span>สรุปรวม (<?= count($semRows) ?> รายวิชา)</span>
+              <span class="p2-subbar__right">
+                <span>จำนวนห้อง <strong class="p2-accent-p"><?= (int)$sumRooms ?></strong> ห้อง</span>
+                <span>คาบรวม <strong class="p2-accent-p"><?= h(num($sumPeriods)) ?></strong> คาบ/สัปดาห์</span>
+              </span>
+            </div>
+          </section>
+          <?php endif; ?>
 
-  <?php foreach ([
-      'success'    => '2.2 ผลสำเร็จ',
-      'problem'    => 'ปัญหาและอุปสรรค',
-      'solution'   => '2.3 แนวทางแก้ไขปัญหา',
-      'suggestion' => '3. ข้อเสนอแนะ',
-  ] as $key => $label): ?>
-    <div class="narrative">
-      <h3><?= h($label) ?></h3>
-      <p><?= h(($refl[$key] ?? '') ?: '-') ?></p>
+          <section class="part-card part-card--green p2-act-card">
+            <div class="part-head">
+              <span class="part-tag">ตอนที่ 3</span>
+              <h3 class="part-title">กิจกรรมพัฒนาผู้เรียน</h3>
+            </div>
+            <dl class="rv-act-list">
+              <div class="rv-act-row">
+                <dt>กิจกรรมพัฒนาผู้เรียน (แนะแนว/ลูกเสือ-เนตรนารี/ชุมนุม)</dt>
+                <dd><strong><?= $act1 ?></strong> คาบ/สัปดาห์</dd>
+              </div>
+              <div class="rv-act-row">
+                <dt>กิจกรรมลูกเสืออาสา</dt>
+                <dd><strong><?= $act3 ?></strong> คาบ/สัปดาห์</dd>
+              </div>
+              <div class="rv-act-row">
+                <dt>กิจกรรมลดเวลาเรียน - เพิ่มเวลารู้</dt>
+                <dd><strong><?= $act2 ?></strong> คาบ/สัปดาห์</dd>
+              </div>
+            </dl>
+            <div class="p2-subbar p2-subbar--green">
+              <span>รวมกิจกรรมพัฒนาผู้เรียนที่สอนในภาคเรียน</span>
+              <strong class="p2-accent-g"><?= $actSum ?> คาบ/สัปดาห์</strong>
+            </div>
+          </section>
+        </div>
+
+        <!-- สรุปผล -->
+        <section class="p2-summary">
+          <div class="p2-summary__side">
+            <h3>สรุปผลการจัดทำและการใช้หลักสูตรสถานศึกษา</h3>
+            <p>ภาคเรียนที่ <?= $sem ?>/ปีการศึกษา <?= (int)$r['academic_year'] ?></p>
+          </div>
+          <div class="p2-summary__body">
+            <?php if (!$isGuidance): ?>
+            <div class="p2-summary__row">
+              <span>จำนวนรายวิชาทั้งหมด</span>
+              <strong><?= count($semRows) ?> วิชา</strong>
+            </div>
+            <div class="p2-summary__row">
+              <span>จำนวนห้องเรียนที่สอนทั้งหมด</span>
+              <strong><?= (int)$sumRooms ?> ห้อง</strong>
+            </div>
+            <div class="p2-summary__row">
+              <span>รวมจำนวนคาบสอนทั้งหมด</span>
+              <strong class="p2-accent-p"><?= h(num($sumPeriods)) ?> คาบ/สัปดาห์</strong>
+            </div>
+            <?php endif; ?>
+            <div class="p2-summary__row">
+              <span>รวมจำนวนคาบกิจกรรมพัฒนาผู้เรียนทั้งหมด</span>
+              <strong class="p2-accent-g"><?= $actSum ?> คาบ/สัปดาห์</strong>
+            </div>
+            <div class="p2-summary__row p2-summary__row--net">
+              <span>รวมสุทธิ</span>
+              <strong class="p2-accent-p"><?= h(num(($isGuidance ? 0 : $sumPeriods) + $actSum)) ?> คาบ/สัปดาห์</strong>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   <?php endforeach; ?>
+  </div>
+</div>
+
+<!-- ส่วนที่ 3 -->
+<div class="card rv-section">
+  <h2 class="rv-sec-title">ส่วนที่ 3 การรับนิเทศการสอน</h2>
+  <div class="sup-layout">
+    <div class="sup-group part-card--green">
+      <dl class="rv-kv-grid rv-kv-grid--sup2">
+        <div class="rv-kv">
+          <dt>ชื่อหน่วยงานภายนอก / นักวิชาการ / ศึกษานิเทศก์</dt>
+          <dd><?= h(($sup['agency'] ?? '') !== '' && $sup['agency'] !== null ? (string)$sup['agency'] : '-') ?></dd>
+        </div>
+        <div class="rv-kv">
+          <dt>จำนวนครั้งที่รับนิเทศจากหน่วยงานภายนอก</dt>
+          <dd><strong class="p2-accent-g"><?= (int)($sup['agency_times'] ?? 0) ?></strong> ครั้ง/ภาคเรียน</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="sup-group part-card--pink">
+      <dl class="rv-kv-grid rv-kv-grid--3">
+        <div class="rv-kv">
+          <dt>เพื่อนครูนิเทศ (Buddy)</dt>
+          <dd><?= h($sup['buddy_dept_name'] ?? '-') ?></dd>
+        </div>
+        <div class="rv-kv">
+          <dt>หัวหน้ากลุ่มสาระฯ ผู้นิเทศ (Coach)</dt>
+          <dd><?= h($sup['coach_dept_name'] ?? '-') ?></dd>
+        </div>
+        <div class="rv-kv">
+          <dt>จำนวนครั้งจากเพื่อนครู / หัวหน้ากลุ่มฯ (Coach-Buddy)</dt>
+          <dd><strong class="p2-accent-p"><?= (int)($sup['coach_buddy_times'] ?? 0) ?></strong> ครั้ง/ภาคเรียน</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="sup-group part-card--green">
+      <dl class="rv-kv-grid">
+        <div class="rv-kv">
+          <dt>จำนวนครั้งที่รับนิเทศจากผู้บริหารสถานศึกษา</dt>
+          <dd><strong class="p2-accent-g"><?= (int)($sup['chair_times'] ?? 0) ?></strong> ครั้ง/ภาคเรียน</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<!-- ส่วนที่ 4 -->
+<div class="card rv-section">
+  <h2 class="rv-sec-title">ส่วนที่ 4 ข้อมูลความสำเร็จจากการใช้หลักสูตรสถานศึกษา</h2>
+  <section class="part-card part-card--green">
+    <h3 class="p5-title p5-title--green">ผลความสำเร็จจากการใช้หลักสูตรสถานศึกษา</h3>
+    <div class="rv-text"><?= trim((string)($refl['success'] ?? '')) !== '' ? nl2br(h((string)$refl['success'])) : '<span class="muted">- ยังไม่กรอกข้อมูล -</span>' ?></div>
+  </section>
+</div>
+
+<!-- ส่วนที่ 5 -->
+<div class="card rv-section">
+  <h2 class="rv-sec-title">ส่วนที่ 5 ปัญหาและวิธีการแก้ปัญหา</h2>
+  <div class="part-stack">
+    <section class="part-card part-card--pink">
+      <h3 class="p5-title p5-title--pink">ปัญหาและอุปสรรคของการนำหลักสูตรไปใช้</h3>
+      <div class="rv-text"><?= trim((string)($refl['problem'] ?? '')) !== '' ? nl2br(h((string)$refl['problem'])) : '<span class="muted">- ไม่มีข้อมูล -</span>' ?></div>
+    </section>
+    <section class="part-card part-card--green">
+      <h3 class="p5-title p5-title--green">แนวทางและวิธีการแก้ปัญหาที่ได้ดำเนินการ</h3>
+      <div class="rv-text"><?= trim((string)($refl['solution'] ?? '')) !== '' ? nl2br(h((string)$refl['solution'])) : '<span class="muted">- ไม่มีข้อมูล -</span>' ?></div>
+    </section>
+  </div>
+</div>
+
+<!-- ส่วนที่ 6 -->
+<div class="card rv-section">
+  <h2 class="rv-sec-title">ส่วนที่ 6 ข้อเสนอแนะในการพัฒนาหลักสูตรสถานศึกษา</h2>
+  <section class="part-card part-card--green">
+    <h3 class="p5-title p5-title--green">ข้อเสนอแนะในการพัฒนาหลักสูตรสถานศึกษาครั้งต่อไป</h3>
+    <div class="rv-text"><?= trim((string)($refl['suggestion'] ?? '')) !== '' ? nl2br(h((string)$refl['suggestion'])) : '<span class="muted">- ไม่มีข้อมูล -</span>' ?></div>
+  </section>
 </div>
 
 <?php if ($r['status'] === 'PENDING' && $canApprove): ?>

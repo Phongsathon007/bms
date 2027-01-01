@@ -59,24 +59,14 @@ function active_year(): int
     return $year;
 }
 
-/** บันทึกปีการศึกษาใช้งาน (เขียนไฟล์ชั่วคราวแล้ว rename) */
-function set_active_year(int $year, array $user): void
+/** เขียนไฟล์ตั้งค่าระบบแบบ atomic (เขียนไฟล์ชั่วคราวแล้ว rename) */
+function save_app_settings(array $data): void
 {
     $file = settings_file();
     $dir  = dirname($file);
     if (!is_dir($dir) && !@mkdir($dir, 0777, true) && !is_dir($dir)) {
         throw new RuntimeException('สร้างโฟลเดอร์ storage ไม่ได้');
     }
-    $name = trim(teacher_name($user));
-    if ($name === '') {
-        $name = (string)($user['username'] ?? '');
-    }
-    $data = array_merge(app_settings(), [
-        'active_year_be' => $year,
-        'updated_by'     => $name,
-        'updated_by_id'  => (string)($user['user_id'] ?? ''),
-        'updated_at'     => (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'),
-    ]);
     $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     $tmp  = $dir . '/settings.json.' . bin2hex(random_bytes(4)) . '.tmp';
     if (@file_put_contents($tmp, $json . "\n", LOCK_EX) === false) {
@@ -88,10 +78,236 @@ function set_active_year(int $year, array $user): void
     }
 }
 
+/** บันทึกปีการศึกษาใช้งาน */
+function set_active_year(int $year, array $user): void
+{
+    $name = trim(teacher_name($user));
+    if ($name === '') {
+        $name = (string)($user['username'] ?? '');
+    }
+    $settings = app_settings();
+    $rounds   = is_array($settings['rounds'] ?? null) ? $settings['rounds'] : [];
+    $key      = (string)$year;
+    if (!isset($rounds[$key]) || !is_array($rounds[$key])) {
+        $rounds[$key] = [
+            'year_be'    => $year,
+            'start_date' => '',
+            'end_date'   => '',
+            'is_open'    => true,
+        ];
+    }
+    $data = array_merge($settings, [
+        'active_year_be' => $year,
+        'rounds'         => $rounds,
+        'updated_by'     => $name,
+        'updated_by_id'  => (string)($user['user_id'] ?? ''),
+        'updated_at'     => (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'),
+    ]);
+    save_app_settings($data);
+}
+
+/** วันที่ไทยแบบสั้นสำหรับแสดงช่วงเวลา เช่น 15 ก.พ. 2570 */
+function date_th_short(?string $ymd): string
+{
+    $ymd = trim((string)$ymd);
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $ymd, $m)) {
+        return '-';
+    }
+    $months = [
+        1 => 'ม.ค.', 2 => 'ก.พ.', 3 => 'มี.ค.', 4 => 'เม.ย.',
+        5 => 'พ.ค.', 6 => 'มิ.ย.', 7 => 'ก.ค.', 8 => 'ส.ค.',
+        9 => 'ก.ย.', 10 => 'ต.ค.', 11 => 'พ.ย.', 12 => 'ธ.ค.',
+    ];
+    $y = (int)$m[1];
+    $mo = (int)$m[2];
+    $d = (int)$m[3];
+    if ($mo < 1 || $mo > 12) {
+        return $ymd;
+    }
+    return $d . ' ' . $months[$mo] . ' ' . ($y + 543);
+}
+
+/** รายการรอบปีการศึกษาทั้งหมดในระบบ เรียงจากปีใหม่ -> เก่า */
+function year_rounds(): array
+{
+    $settings = app_settings();
+    $raw = is_array($settings['rounds'] ?? null) ? $settings['rounds'] : [];
+    $out = [];
+    foreach ($raw as $k => $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $y = (int)($row['year_be'] ?? $k);
+        if ($y < 2500 || $y > 2700) {
+            continue;
+        }
+        $sd = trim((string)($row['start_date'] ?? ''));
+        $ed = trim((string)($row['end_date'] ?? ''));
+        $out[$y] = [
+            'year_be'    => $y,
+            'start_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $sd) ? $sd : '',
+            'end_date'   => preg_match('/^\d{4}-\d{2}-\d{2}$/', $ed) ? $ed : '',
+            'is_open'    => array_key_exists('is_open', $row) ? (bool)$row['is_open'] : true,
+        ];
+    }
+    $cur = active_year();
+    if (!isset($out[$cur])) {
+        $out[$cur] = [
+            'year_be'    => $cur,
+            'start_date' => '',
+            'end_date'   => '',
+            'is_open'    => true,
+        ];
+    }
+    krsort($out, SORT_NUMERIC);
+    return $out;
+}
+
+/** ข้อมูลรอบปีการศึกษาที่ระบุ */
+function get_year_round(int $year): array
+{
+    $rounds = year_rounds();
+    if (isset($rounds[$year])) {
+        return $rounds[$year];
+    }
+    return [
+        'year_be'    => $year,
+        'start_date' => '',
+        'end_date'   => '',
+        'is_open'    => true,
+    ];
+}
+
+/** เพิ่มหรือแก้ไขรอบปีการศึกษาในไฟล์ตั้งค่า */
+function save_year_round(int $year, string $startDate, string $endDate, bool $isOpen, bool $setActive, array $user): void
+{
+    if ($year < 2500 || $year > 2700) {
+        throw new InvalidArgumentException('ปีการศึกษาต้องอยู่ระหว่าง 2500 ถึง 2700');
+    }
+    $startDate = trim($startDate);
+    $endDate   = trim($endDate);
+    if ($startDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) {
+        throw new InvalidArgumentException('รูปแบบวันเริ่มเปิดรับรายงานไม่ถูกต้อง');
+    }
+    if ($endDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate)) {
+        throw new InvalidArgumentException('รูปแบบวันสิ้นสุดการส่งรายงานไม่ถูกต้อง');
+    }
+    if ($startDate !== '' && $endDate !== '' && $endDate < $startDate) {
+        throw new InvalidArgumentException('วันสิ้นสุดต้องไม่ก่อนวันเริ่มเปิดรับรายงาน');
+    }
+
+    $settings = app_settings();
+    $rounds   = year_rounds();
+    $rounds[$year] = [
+        'year_be'    => $year,
+        'start_date' => $startDate,
+        'end_date'   => $endDate,
+        'is_open'    => $isOpen,
+    ];
+    krsort($rounds, SORT_NUMERIC);
+    $roundsOut = [];
+    foreach ($rounds as $y => $r) {
+        $roundsOut[(string)$y] = $r;
+    }
+
+    $name = trim(teacher_name($user));
+    if ($name === '') {
+        $name = (string)($user['username'] ?? '');
+    }
+    $data = array_merge($settings, [
+        'rounds'        => $roundsOut,
+        'updated_by'    => $name,
+        'updated_by_id' => (string)($user['user_id'] ?? ''),
+        'updated_at'    => (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'),
+    ]);
+    if ($setActive || empty($data['active_year_be'])) {
+        $data['active_year_be'] = $year;
+    }
+    save_app_settings($data);
+}
+
+/** ลบรอบปีการศึกษา (ลบได้เฉพาะปีที่ไม่ใช่ปีปัจจุบันและไม่มีรายงาน) */
+function delete_year_round(int $year, array $user): void
+{
+    if ($year === active_year()) {
+        throw new InvalidArgumentException('ไม่สามารถลบปีการศึกษาปัจจุบันได้');
+    }
+    $cnt = (int)scalar('SELECT COUNT(*) FROM TBReport WHERE academic_year = ?', [$year]);
+    if ($cnt > 0) {
+        throw new InvalidArgumentException("ไม่สามารถลบปีการศึกษา $year ได้ เพราะมีรายงานในระบบแล้ว $cnt ฉบับ");
+    }
+    $settings = app_settings();
+    $rounds   = year_rounds();
+    unset($rounds[$year]);
+    $roundsOut = [];
+    foreach ($rounds as $y => $r) {
+        $roundsOut[(string)$y] = $r;
+    }
+    $name = trim(teacher_name($user));
+    if ($name === '') {
+        $name = (string)($user['username'] ?? '');
+    }
+    $data = array_merge($settings, [
+        'rounds'        => $roundsOut,
+        'updated_by'    => $name,
+        'updated_by_id' => (string)($user['user_id'] ?? ''),
+        'updated_at'    => (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'),
+    ]);
+    save_app_settings($data);
+}
+
+/** ตรวจสถานะการเปิดรับรายงานของปีการศึกษาที่กำหนด (อิงเวลาไทย) */
+function year_round_status(int $year): array
+{
+    $round = get_year_round($year);
+    $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d');
+
+    if (!$round['is_open']) {
+        return [
+            'open'   => false,
+            'code'   => 'closed',
+            'label'  => 'ปิดรับรายงาน',
+            'reason' => 'ปิดรับการส่งรายงานปีการศึกษา ' . $year . ' แล้ว',
+            'round'  => $round,
+        ];
+    }
+    if ($round['start_date'] !== '' && $today < $round['start_date']) {
+        return [
+            'open'   => false,
+            'code'   => 'not_started',
+            'label'  => 'ยังไม่เปิดรับ',
+            'reason' => 'เริ่มเปิดรับรายงานวันที่ ' . date_th_short($round['start_date']),
+            'round'  => $round,
+        ];
+    }
+    if ($round['end_date'] !== '' && $today > $round['end_date']) {
+        return [
+            'open'   => false,
+            'code'   => 'expired',
+            'label'  => 'หมดเขตรับรายงาน',
+            'reason' => 'หมดเขตการส่งรายงานเมื่อวันที่ ' . date_th_short($round['end_date']),
+            'round'  => $round,
+        ];
+    }
+    return [
+        'open'   => true,
+        'code'   => 'open',
+        'label'  => 'เปิดรับรายงาน',
+        'reason' => '',
+        'round'  => $round,
+    ];
+}
+
 /** ผู้ที่กำหนดปีการศึกษาได้: ADMIN และเจ้าหน้าที่งานหลักสูตร */
 function can_set_year(array $user): bool
 {
     return in_array($user['role'] ?? '', ['ADMIN', 'CURRICULUM_OFFICER'], true);
+}
+
+/** ผู้ที่เปิดดูรายงานสรุปได้: ADMIN เจ้าหน้าที่งานหลักสูตร และผู้บริหาร */
+function can_view_summary(array $user): bool
+{
+    return in_array($user['role'] ?? '', ['ADMIN', 'CURRICULUM_OFFICER', 'DIRECTOR'], true);
 }
 
 /** ปีที่เลือกได้ในหน้าตั้งค่า: ปีที่มีรายงาน, ปีที่ใช้อยู่ และปีถัดไป */
@@ -113,13 +329,16 @@ function current_year(): ?array
     return ['year_be' => active_year()];
 }
 
-/** ปีการศึกษาที่มีในระบบ (จากรายงาน) รวมปีปัจจุบัน เรียงใหม่ -> เก่า */
+/** ปีการศึกษาที่มีในระบบ (จากรายงาน + รอบที่ตั้งค่าไว้) รวมปีปัจจุบัน เรียงใหม่ -> เก่า */
 function year_options(): array
 {
     $years = array_map('intval', array_column(
         all('SELECT DISTINCT academic_year FROM TBReport ORDER BY academic_year DESC'),
         'academic_year'
     ));
+    foreach (array_keys(year_rounds()) as $ry) {
+        $years[] = (int)$ry;
+    }
     $cur = active_year();
     if (!in_array($cur, $years, true)) {
         $years[] = $cur;
@@ -207,4 +426,35 @@ function date_th(?string $d): string
         return (string)$d;
     }
     return date('j/n/', $ts) . (date('Y', $ts) + 543);
+}
+
+/** ตรวจว่าเป็นกลุ่มงานแนะแนว (ยกเว้นการกรอกรายวิชาสอนในตอนที่ 1-2) หรือไม่ */
+function is_guidance_dept(?string $deptId, ?string $deptName = null): bool
+{
+    $id = strtoupper(trim((string)$deptId));
+    if ($id === 'D09') {
+        return true;
+    }
+    $name = trim((string)$deptName);
+    return $name !== '' && (mb_strpos($name, 'แนะแนว') !== false || str_starts_with($name, 'กลุ่มงาน'));
+}
+
+/** ชื่อสังกัดแบบเต็มสำหรับเอกสารพิมพ์ (ไม่เติม "กลุ่มสาระการเรียนรู้" ซ้ำหน้า "กลุ่มงานแนะแนว") */
+function dept_full_label(?string $deptName, ?string $deptId = null): string
+{
+    $name = trim((string)$deptName);
+    if ($name === '') {
+        return '-';
+    }
+    if (is_guidance_dept($deptId, $name) || str_starts_with($name, 'กลุ่มสาระ') || str_starts_with($name, 'กลุ่มงาน')) {
+        return $name;
+    }
+    return 'กลุ่มสาระการเรียนรู้' . $name;
+}
+
+/** ตำแหน่งประธานผู้รับรองท้ายรายงาน */
+function dept_chair_label(?string $deptName, ?string $deptId = null): string
+{
+    $full = dept_full_label($deptName, $deptId);
+    return $full === '-' ? 'ประธานกลุ่มสาระการเรียนรู้' : ('ประธาน' . $full);
 }

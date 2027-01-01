@@ -26,6 +26,12 @@ if ($exists) {
     redirect('report.php?id=' . rawurlencode((string)$exists));
 }
 
+$roundSt = year_round_status($yearBe);
+if (!$roundSt['open']) {
+    flash('ไม่สามารถสร้างรายงานปี ' . $yearBe . ' ได้ ' . $roundSt['reason'], 'err');
+    redirect('dashboard.php');
+}
+
 $pdo = db();
 $pdo->beginTransaction();
 try {

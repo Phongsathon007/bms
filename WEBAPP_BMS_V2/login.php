@@ -46,7 +46,7 @@ page_head('เข้าสู่ระบบ');
 <div class="auth-shell">
   <section class="auth-aside">
     <a class="auth-brand" href="login.php">
-      <span class="crest crest-lg">บ.</span>
+      <span class="crest crest-lg crest--img"><img src="assets/LOGO_BMS.png" alt="<?= h(SCHOOL_NAME) ?>"></span>
       <span>
         <b><?= h(SCHOOL_NAME) ?></b>
         <small><?= h(APP_TITLE) ?></small>

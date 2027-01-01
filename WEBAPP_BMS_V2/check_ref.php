@@ -4,7 +4,12 @@
  * เปิด http://localhost/benjama/check_ref.php เพื่อตรวจว่าตารางหลักมีข้อมูลครบ
  * หน้าเว็บนี้อ่านข้อมูลเท่านั้น ไม่แก้ไขอะไร
  */
-require_once __DIR__ . '/inc/db.php';
+require_once __DIR__ . '/inc/layout.php';
+
+$user = require_login();
+if (($user['role'] ?? '') !== 'ADMIN') {
+    error_page(403, 'หน้านี้สำหรับผู้ดูแลระบบ (ADMIN)', 'บัญชีของคุณไม่มีสิทธิ์เข้าถึงหน้านี้', $user);
+}
 
 $tables = [
     'TBSubjectType' => ['subject_type_id', 'subject_type_name'],
@@ -43,9 +48,9 @@ code{font-size:15px;background:#f3f3f3;padding:1px 4px}
 <h1>ตรวจสอบข้อมูลอ้างอิงของระบบ</h1>
 
 <div class="box">
-  <div>PHP: <code><?= htmlspecialchars(PHP_VERSION) ?></code></div>
-  <div>ฐานข้อมูล: <code><?= htmlspecialchars(DB_NAME) ?></code></div>
-  <div>mbstring: <?= function_exists('mb_check_encoding') ? '<span class="ok">มี</span>' : '<span class="bad">ไม่มี</span>' ?></div>
+  <div>PHP <code><?= htmlspecialchars(PHP_VERSION) ?></code></div>
+  <div>ฐานข้อมูล <code><?= htmlspecialchars(DB_NAME) ?></code></div>
+  <div>mbstring <?= function_exists('mb_check_encoding') ? '<span class="ok">มี</span>' : '<span class="bad">ไม่มี</span>' ?></div>
 </div>
 
 <?php foreach ($tables as $table => $keys):
@@ -60,7 +65,7 @@ code{font-size:15px;background:#f3f3f3;padding:1px 4px}
 ?>
 <h2>ตาราง <?= htmlspecialchars($table) ?> - <?= count($rows) ?> แถว</h2>
 <?php if ($err): ?>
-  <p class="bad">อ่านตารางไม่ได้: <?= htmlspecialchars($err) ?></p>
+  <p class="bad">อ่านตารางไม่ได้ <?= htmlspecialchars($err) ?></p>
 <?php elseif (!$rows): ?>
   <p class="bad">ตารางว่าง ไม่มีข้อมูล</p>
 <?php else: ?>

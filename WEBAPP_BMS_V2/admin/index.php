@@ -47,14 +47,10 @@ page_head('ภาพรวมฐานข้อมูล', $user);
     <h1>ภาพรวมฐานข้อมูล</h1>
     <p class="page-sub">จัดการข้อมูลทุกตารางผ่านเว็บ สำรองและกู้คืนฐานข้อมูล และตรวจสอบประวัติการใช้งาน</p>
   </div>
-  <div class="page-actions">
-    <a class="btn btn-line" href="tables.php"><?= ui_icon('list') ?>ตารางทั้งหมด</a>
-    <a class="btn" href="backup.php"><?= ui_icon('download') ?>สำรองข้อมูล</a>
-  </div>
 </div>
 
 <?php if (!$backupReady): ?>
-  <?= admin_notice('danger', 'alert', '<b>ยังสำรองข้อมูลไม่ได้:</b> โฟลเดอร์เก็บไฟล์สำรองเขียนไม่ได้ - ตรวจสิทธิ์เขียนของโฟลเดอร์ <code class="mono">' . h($backupDir) . '</code> หรือตั้งค่า <code class="mono">BACKUP_DIR</code> ใน <code class="mono">inc/config.php</code>') ?>
+  <?= admin_notice('danger', 'alert', '<b>ยังสำรองข้อมูลไม่ได้</b> โฟลเดอร์เก็บไฟล์สำรองเขียนไม่ได้ - ตรวจสิทธิ์เขียนของโฟลเดอร์ <code class="mono">' . h($backupDir) . '</code> หรือตั้งค่า <code class="mono">BACKUP_DIR</code> ใน <code class="mono">inc/config.php</code>') ?>
 <?php endif; ?>
 
 <div class="stat-grid">
@@ -111,7 +107,6 @@ page_head('ภาพรวมฐานข้อมูล', $user);
 <div class="card">
   <div class="card-head">
     <h2><?= ui_icon('db') ?>กลุ่มตารางข้อมูล</h2>
-    <a class="link-arrow" href="tables.php">เปิดรายการตารางทั้งหมด <?= ui_icon('arrow') ?></a>
   </div>
   <div class="table-scroll">
     <table>
@@ -142,10 +137,9 @@ page_head('ภาพรวมฐานข้อมูล', $user);
   <div class="card" style="margin-bottom:0">
     <div class="card-head">
       <h2><?= ui_icon('download') ?>การสำรองข้อมูล</h2>
-      <a class="link-arrow" href="backup.php">ไปหน้าสำรองข้อมูล <?= ui_icon('arrow') ?></a>
     </div>
     <?php if ($latest): ?>
-      <p style="margin:.1rem 0 .5rem"><b>ไฟล์ล่าสุด:</b> <span class="mono"><?= h($latest['name']) ?></span></p>
+      <p style="margin:.1rem 0 .5rem"><b>ไฟล์ล่าสุด</b> <span class="mono"><?= h($latest['name']) ?></span></p>
       <p class="muted" style="margin:0 0 .5rem;font-size:.86rem">
         สร้างเมื่อ <?= h(admin_format_ts((int)$latest['created'])) ?> น. · ขนาด <?= h(admin_format_bytes((int)$latest['size'])) ?>
         · <?= $latest['kind'] === 'auto' ? 'สำรองอัตโนมัติก่อนกู้คืน' : 'สำรองโดยผู้ดูแลระบบ' ?>
@@ -162,13 +156,12 @@ page_head('ภาพรวมฐานข้อมูล', $user);
   <div class="card" style="margin-bottom:0">
     <div class="card-head">
       <h2><?= ui_icon('shield') ?>ขอบเขตการแก้ไขผ่านเว็บ</h2>
-      <a class="link-arrow" href="audit.php">ประวัติการใช้งาน <?= ui_icon('arrow') ?></a>
     </div>
     <ul class="admin-rules">
-      <li><b>เพิ่ม / แก้ไข / ลบได้:</b> ตารางข้อมูลธุรกิจทุกตาราง (มีคีย์หลัก) รวมถึงตารางธุรกรรมของรายงาน โดยมีการบันทึกประวัติทุกครั้ง</li>
-      <li><b>อ่านได้อย่างเดียว:</b> <code class="mono">admin_audit_log</code> และ <code class="mono">id_sequence</code> (ตารางภายในของเว็บแอดมิน)</li>
-      <li><b>ไม่แสดงรหัสผ่าน:</b> <code class="mono">TBUsers.password</code> ถูกปกปิดเสมอ - ตั้งรหัสใหม่ได้ผ่านช่อง “รหัสผ่านใหม่” เท่านั้น</li>
-      <li><b>ไม่แก้โครงสร้างตาราง:</b> ระบบไม่มี SQL console และไม่รองรับ ALTER/DROP ตารางจากหน้าเว็บ</li>
+      <li><b>เพิ่ม / แก้ไข / ลบได้</b> ตารางข้อมูลธุรกิจทุกตาราง (มีคีย์หลัก) รวมถึงตารางธุรกรรมของรายงาน โดยมีการบันทึกประวัติทุกครั้ง</li>
+      <li><b>อ่านได้อย่างเดียว</b> <code class="mono">admin_audit_log</code> และ <code class="mono">id_sequence</code> (ตารางภายในของเว็บแอดมิน)</li>
+      <li><b>ไม่แสดงรหัสผ่าน</b> <code class="mono">TBUsers.password</code> ถูกปกปิดเสมอ - ตั้งรหัสใหม่ได้ผ่านช่อง “รหัสผ่านใหม่” เท่านั้น</li>
+      <li><b>ไม่แก้โครงสร้างตาราง</b> ระบบไม่มี SQL console และไม่รองรับ ALTER/DROP ตารางจากหน้าเว็บ</li>
     </ul>
   </div>
 </div>
