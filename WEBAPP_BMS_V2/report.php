@@ -21,16 +21,17 @@ if (!$r) {
 
 $own = is_own_report($user, $r);
 $isGuidance = is_guidance_dept($r['dept_id'] ?? '', $r['dept_name'] ?? '');
-$roundSt = year_round_status((int) $r['academic_year']);
-$roundLocked = ($r['status'] === 'DRAFT' && !$roundSt['open']);
-$editable = $own && ($r['status'] === 'REVISION' || ($r['status'] === 'DRAFT' && $roundSt['open']));
-$isMgr = is_manager($user);
-if (!can_access_report($user, $r)) {
-  error_report_denied($user);
-}
 $reportSem = (int) ($r['semester'] ?? 1);
 if (!in_array($reportSem, [1, 2], true)) {
   $reportSem = 1;
+}
+$semDisabled = !teacher_semester_enabled((int) $r['academic_year'], $reportSem, (string) $r['teacher_id']);
+$roundSt = year_round_status((int) $r['academic_year']);
+$roundLocked = ($r['status'] === 'DRAFT' && !$roundSt['open']);
+$editable = $own && !$semDisabled && ($r['status'] === 'REVISION' || ($r['status'] === 'DRAFT' && $roundSt['open']));
+$isMgr = is_manager($user);
+if (!can_access_report($user, $r)) {
+  error_report_denied($user);
 }
 
 $tab = $_GET['tab'] ?? '1';
@@ -406,7 +407,9 @@ page_head('รายงานของ ' . teacher_name($r), $user);
 
 <?php if (!$editable): ?>
   <div class="flash <?= ($own && $r['status'] === 'APPROVED') ? 'flash-ok' : 'flash-err' ?> no-print">
-    <?php if ($own && $roundLocked): ?>
+    <?php if ($own && $semDisabled): ?>
+      ภาคเรียนที่ <?= $reportSem ?> ปีการศึกษา <?= (int) $r['academic_year'] ?> ถูกปิดใช้งาน (Disable) - คุณยังเปิดดูและพิมพ์ PDF ได้ตามปกติ แต่ไม่สามารถแก้ไขหรือส่งรายงานได้
+    <?php elseif ($own && $roundLocked): ?>
       ไม่สามารถแก้ไขหรือส่งรายงานปีการศึกษา <?= (int) $r['academic_year'] ?> ได้ (<?= h($roundSt['reason']) ?>) - คุณยังเปิดดูและพิมพ์ PDF ได้ตามปกติ
     <?php elseif ($own && $r['status'] === 'APPROVED'): ?>
       รายงานนี้ได้รับการอนุมัติแล้ว เปิดดูและพิมพ์ PDF ได้อย่างเดียว (ไม่สามารถแก้ไขข้อมูลได้)
@@ -929,11 +932,7 @@ $reportSections = [
           <a class="btn btn-line btn-sm no-print" href="profile.php">แก้ไขที่ข้อมูลส่วนตัว</a>
         <?php endif; ?>
             </div>
-            <dl class="ro-info-grid">
-              <div class="ro-info-item">
-                <dt>รหัสครู</dt>
-                <dd><?= h((string) $r['teacher_id']) ?></dd>
-              </div>
+            <dl class="ro-info-grid ro-info-grid--report">
               <div class="ro-info-item">
                 <dt>ชื่อ - นามสกุล</dt>
                 <dd><?= h(teacher_name($r)) ?></dd>

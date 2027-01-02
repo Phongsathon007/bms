@@ -31,6 +31,11 @@ if ($exists) {
     redirect('report.php?id=' . rawurlencode((string)$exists));
 }
 
+if (!teacher_semester_enabled($yearBe, $semester, (string)$user['teacher_id'])) {
+    flash('ภาคเรียนที่ ' . $semester . ' ปีการศึกษา ' . $yearBe . ' ถูกปิดใช้งานอยู่', 'err');
+    redirect('dashboard.php');
+}
+
 $roundSt = year_round_status($yearBe);
 if (!$roundSt['open']) {
     flash('ไม่สามารถสร้างรายงานปี ' . $yearBe . ' ได้ ' . $roundSt['reason'], 'err');

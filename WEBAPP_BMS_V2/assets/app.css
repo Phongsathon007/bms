@@ -6274,6 +6274,14 @@ a.pg-btn:hover {
   grid-column: span 2;
 }
 
+.ro-info-grid--report {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ro-info-grid--report .ro-info-item:last-child {
+  grid-column: auto;
+}
+
 .ro-info-item dt {
   font-size: .76rem;
   font-weight: 600;
@@ -6303,13 +6311,15 @@ a.pg-btn:hover {
 }
 
 @media (max-width: 720px) {
-  .ro-info-grid {
+  .ro-info-grid,
+  .ro-info-grid--report {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 480px) {
-  .ro-info-grid {
+  .ro-info-grid,
+  .ro-info-grid--report {
     grid-template-columns: 1fr;
   }
 }
@@ -7823,3 +7833,225 @@ th.sum-center {
   }
 }
 
+
+/* ============================================================
+   Dashboard greeting subline / report info subline
+   ============================================================ */
+.d2-greeting-sub {
+  display: block;
+  margin-top: .3rem;
+  font-size: .95rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #4f7264;
+  letter-spacing: 0;
+}
+
+.ro-info-sub {
+  display: block;
+  margin-top: .18rem;
+  font-size: .8rem;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #5f7d70;
+}
+
+/* ============================================================
+   รายงานของฉัน: ภาคเรียนที่ไม่ต้องจัดทำรายงาน
+   ============================================================ */
+.st-skip {
+  background: #f6f7f6;
+  color: #7a8580;
+  border-color: #dde3e0;
+  border-style: dashed;
+}
+
+.st-skip::before {
+  display: none;
+}
+
+.mr-card[data-status="skip"] {
+  background: linear-gradient(135deg, #fff 0%, #fafbfa 52%, #f1f4f2 100%);
+  border-color: #dde3e0;
+  border-style: dashed;
+}
+
+.mr-card[data-status="skip"] .badge {
+  background: #f6f7f6;
+  color: #7a8580;
+  border-color: #dde3e0;
+  border-style: dashed;
+}
+
+.mr-card[data-status="skip"] .doc-stack .d-front { background: #c3ccc8; }
+.mr-card[data-status="skip"] .doc-stack .d-back  { background: #dfe5e2; }
+
+.mr-skip-note {
+  font-size: .8rem;
+  font-weight: 600;
+  color: #8a9791;
+}
+
+/* ============================================================
+   ปีการศึกษา: ปุ่มเปิด/ปิดภาคเรียนที่ต้องทำรายงาน
+   ============================================================ */
+.acy-sems {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .3rem;
+}
+
+.acy-sem-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.acy-sem-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .18rem .55rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s;
+}
+
+.acy-sem-btn.is-on {
+  background: #e6f6ee;
+  border-color: #b8decb;
+  color: #0f6b4f;
+}
+
+.acy-sem-btn.is-on:hover {
+  background: #d9f1e5;
+  border-color: #8fcbae;
+}
+
+.acy-sem-btn.is-off {
+  background: #f4f5f5;
+  border-color: #d8dfdc;
+  border-style: dashed;
+  color: #7a8580;
+}
+
+.acy-sem-btn.is-off:hover {
+  background: #ecefee;
+  border-color: #b9c5c0;
+  color: #55635d;
+}
+
+.acy-sem-name {
+  font-weight: 700;
+}
+
+.acy-sem-state {
+  font-weight: 500;
+}
+
+.d2-sem-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .85rem 1.25rem;
+  flex-wrap: wrap;
+  padding: .95rem 1.2rem;
+}
+
+.mr-top-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .45rem;
+  flex-wrap: wrap;
+}
+
+.mr-sem-form {
+  display: inline-flex;
+  margin: 0;
+}
+
+.mr-sem-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .22rem .62rem;
+  border-radius: 999px;
+  border: 1px solid #d7e0dc;
+  background: #fff;
+  font-family: inherit;
+  font-size: .74rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background .16s, border-color .16s, color .16s;
+}
+
+.mr-sem-btn.is-disable {
+  color: #8b3a35;
+  border-color: #e7c8c5;
+  background: #fff8f7;
+}
+
+.mr-sem-btn.is-disable:hover {
+  background: #fdeceb;
+  border-color: #d69893;
+  color: #b3261e;
+}
+
+.mr-sem-btn.is-enable {
+  color: #0f6b4f;
+  border-color: #b8decb;
+  background: #e9f7f0;
+}
+
+.mr-sem-btn.is-enable:hover {
+  background: #d7f0e3;
+  border-color: #82c7a7;
+}
+
+.mr-sem-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
+.d2-sem-bar__copy {
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  min-width: 0;
+}
+
+.d2-sem-bar__copy strong {
+  font-size: .95rem;
+  color: var(--green-d);
+}
+
+.d2-sem-bar__copy .muted {
+  font-size: .8rem;
+}
+
+.acy-sems--row {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.acy-sem-btn--lg {
+  padding: .38rem .85rem;
+  font-size: .82rem;
+}
+
+@media (max-width: 480px) {
+  .d2-greeting-sub {
+    font-size: .86rem;
+  }
+}

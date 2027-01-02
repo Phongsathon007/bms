@@ -90,10 +90,11 @@ function set_active_year(int $year, array $user): void
     $key      = (string)$year;
     if (!isset($rounds[$key]) || !is_array($rounds[$key])) {
         $rounds[$key] = [
-            'year_be'    => $year,
-            'start_date' => '',
-            'end_date'   => '',
-            'is_open'    => true,
+            'year_be'            => $year,
+            'start_date'         => '',
+            'end_date'           => '',
+            'is_open'            => true,
+            'required_semesters' => [1, 2],
         ];
     }
     $data = array_merge($settings, [
@@ -143,20 +144,29 @@ function year_rounds(): array
         }
         $sd = trim((string)($row['start_date'] ?? ''));
         $ed = trim((string)($row['end_date'] ?? ''));
+        $sems = $row['required_semesters'] ?? [1, 2];
+        if (is_array($sems)) {
+            $sems = array_map('intval', $sems);
+            $sems = array_values(array_intersect([1, 2], $sems));
+        } else {
+            $sems = [1, 2];
+        }
         $out[$y] = [
-            'year_be'    => $y,
-            'start_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $sd) ? $sd : '',
-            'end_date'   => preg_match('/^\d{4}-\d{2}-\d{2}$/', $ed) ? $ed : '',
-            'is_open'    => array_key_exists('is_open', $row) ? (bool)$row['is_open'] : true,
+            'year_be'            => $y,
+            'start_date'         => preg_match('/^\d{4}-\d{2}-\d{2}$/', $sd) ? $sd : '',
+            'end_date'           => preg_match('/^\d{4}-\d{2}-\d{2}$/', $ed) ? $ed : '',
+            'is_open'            => array_key_exists('is_open', $row) ? (bool)$row['is_open'] : true,
+            'required_semesters' => $sems,
         ];
     }
     $cur = active_year();
     if (!isset($out[$cur])) {
         $out[$cur] = [
-            'year_be'    => $cur,
-            'start_date' => '',
-            'end_date'   => '',
-            'is_open'    => true,
+            'year_be'            => $cur,
+            'start_date'         => '',
+            'end_date'           => '',
+            'is_open'            => true,
+            'required_semesters' => [1, 2],
         ];
     }
     krsort($out, SORT_NUMERIC);
@@ -171,11 +181,196 @@ function get_year_round(int $year): array
         return $rounds[$year];
     }
     return [
-        'year_be'    => $year,
-        'start_date' => '',
-        'end_date'   => '',
-        'is_open'    => true,
+        'year_be'            => $year,
+        'start_date'         => '',
+        'end_date'           => '',
+        'is_open'            => true,
+        'required_semesters' => [1, 2],
     ];
+}
+
+/** ภาคเรียนที่ต้องจัดทำรายงานของปีการศึกษา (ค่าเริ่มต้น [1, 2]) */
+function year_required_semesters(int $year): array
+{
+    $round = get_year_round($year);
+    $sems = is_array($round['required_semesters'] ?? null) ? $round['required_semesters'] : [1, 2];
+    return array_values(array_intersect([1, 2], array_map('intval', $sems)));
+}
+
+/** ภาคเรียนนี้ต้องจัดทำรายงานหรือไม่ */
+function semester_required(int $year, int $semester): bool
+{
+    return in_array($semester, year_required_semesters($year), true);
+}
+
+/** จำนวนภาคเรียนที่ต้องจัดทำรายงานของปีการศึกษา */
+function required_semester_count(int $year): int
+{
+    return count(year_required_semesters($year));
+}
+
+/** รายการภาคเรียนที่ครูแต่ละคนปิดใช้งานไว้ในปีการศึกษา (map: teacher_id => [1|2]) */
+function all_teacher_disabled_semesters(int $year): array
+{
+    $raw = app_settings()['teacher_disabled_semesters'][(string)$year] ?? [];
+    if (!is_array($raw)) {
+        return [];
+    }
+    $out = [];
+    foreach ($raw as $tid => $sems) {
+        $tid = trim((string)$tid);
+        if ($tid === '' || !is_array($sems)) {
+            continue;
+        }
+        $clean = array_values(array_intersect([1, 2], array_unique(array_map('intval', $sems))));
+        sort($clean);
+        if ($clean) {
+            $out[$tid] = $clean;
+        }
+    }
+    return $out;
+}
+
+/** ภาคเรียนที่ครูคนนี้ปิดใช้งานไว้ในปีการศึกษา */
+function teacher_disabled_semesters(int $year, string $teacherId): array
+{
+    $teacherId = trim($teacherId);
+    if ($teacherId === '') {
+        return [];
+    }
+    return all_teacher_disabled_semesters($year)[$teacherId] ?? [];
+}
+
+/** ภาคเรียนที่ครูคนนี้ต้องจัดทำรายงานในปีการศึกษา */
+function teacher_required_semesters(int $year, string $teacherId): array
+{
+    $base     = year_required_semesters($year);
+    $disabled = teacher_disabled_semesters($year, $teacherId);
+    if (!$disabled) {
+        return $base;
+    }
+    return array_values(array_diff($base, $disabled));
+}
+
+/** ครูคนนี้เปิดใช้งานการจัดทำรายงานในภาคเรียนนี้หรือไม่ */
+function teacher_semester_enabled(int $year, int $semester, string $teacherId): bool
+{
+    return in_array($semester, teacher_required_semesters($year, $teacherId), true);
+}
+
+/** เปิด/ปิดการจัดทำรายงานของครูคนหนึ่ง (ระดับรายบุคคล ไม่กระทบครูอื่น) */
+function set_teacher_semester(int $year, int $semester, bool $enabled, string $teacherId): void
+{
+    if ($year < 2500 || $year > 2700) {
+        throw new InvalidArgumentException('ปีการศึกษาต้องอยู่ระหว่าง 2500 ถึง 2700');
+    }
+    if (!in_array($semester, [1, 2], true)) {
+        throw new InvalidArgumentException('ภาคเรียนไม่ถูกต้อง');
+    }
+    $teacherId = trim($teacherId);
+    if ($teacherId === '') {
+        throw new InvalidArgumentException('ไม่พบรหัสครู');
+    }
+    if (!semester_required($year, $semester)) {
+        throw new InvalidArgumentException('ภาคเรียนนี้ถูกปิดใช้งานในระดับโรงเรียนแล้ว');
+    }
+
+    $settings = app_settings();
+    $allMap   = is_array($settings['teacher_disabled_semesters'] ?? null)
+        ? $settings['teacher_disabled_semesters']
+        : [];
+    $yearKey  = (string)$year;
+    $yearMap  = is_array($allMap[$yearKey] ?? null) ? $allMap[$yearKey] : [];
+    $disabled = is_array($yearMap[$teacherId] ?? null)
+        ? array_map('intval', $yearMap[$teacherId])
+        : [];
+
+    if ($enabled) {
+        $disabled = array_values(array_filter($disabled, static fn($s) => $s !== $semester));
+    } else {
+        $disabled[] = $semester;
+    }
+    $disabled = array_values(array_intersect([1, 2], array_unique($disabled)));
+    sort($disabled);
+
+    if ($disabled) {
+        $yearMap[$teacherId] = $disabled;
+    } else {
+        unset($yearMap[$teacherId]);
+    }
+    if ($yearMap) {
+        $allMap[$yearKey] = $yearMap;
+    } else {
+        unset($allMap[$yearKey]);
+    }
+
+    $settings['teacher_disabled_semesters'] = $allMap;
+    save_app_settings($settings);
+}
+
+/** ข้อความรายชื่อภาคเรียน เช่น "ภาคเรียนที่ 1 และ 2" */
+function semesters_label(array $sems): string
+{
+    $sems = array_values(array_intersect([1, 2], array_map('intval', $sems)));
+    if (!$sems) {
+        return 'ไม่ต้องจัดทำรายงาน';
+    }
+    if (count($sems) === 2) {
+        return 'ภาคเรียนที่ 1 และ 2';
+    }
+    return 'ภาคเรียนที่ ' . $sems[0];
+}
+
+/** เปิด/ปิดการต้องจัดทำรายงานของภาคเรียนหนึ่ง */
+function set_year_semester(int $year, int $semester, bool $enabled, array $user): void
+{
+    if ($year < 2500 || $year > 2700) {
+        throw new InvalidArgumentException('ปีการศึกษาต้องอยู่ระหว่าง 2500 ถึง 2700');
+    }
+    if (!in_array($semester, [1, 2], true)) {
+        throw new InvalidArgumentException('ภาคเรียนไม่ถูกต้อง');
+    }
+
+    $settings = app_settings();
+    $rounds   = year_rounds();
+    if (!isset($rounds[$year])) {
+        $rounds[$year] = [
+            'year_be'            => $year,
+            'start_date'         => '',
+            'end_date'           => '',
+            'is_open'            => true,
+            'required_semesters' => [1, 2],
+        ];
+    }
+    $sems = is_array($rounds[$year]['required_semesters'] ?? null)
+        ? array_map('intval', $rounds[$year]['required_semesters'])
+        : [1, 2];
+    if ($enabled) {
+        $sems[] = $semester;
+    } else {
+        $sems = array_values(array_filter($sems, static fn($s) => $s !== $semester));
+    }
+    $sems = array_values(array_intersect([1, 2], array_unique($sems)));
+    sort($sems);
+    $rounds[$year]['required_semesters'] = $sems;
+
+    krsort($rounds, SORT_NUMERIC);
+    $roundsOut = [];
+    foreach ($rounds as $y => $r) {
+        $roundsOut[(string)$y] = $r;
+    }
+
+    $name = trim(teacher_name($user));
+    if ($name === '') {
+        $name = (string)($user['username'] ?? '');
+    }
+    $data = array_merge($settings, [
+        'rounds'        => $roundsOut,
+        'updated_by'    => $name,
+        'updated_by_id' => (string)($user['user_id'] ?? ''),
+        'updated_at'    => (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'),
+    ]);
+    save_app_settings($data);
 }
 
 /** เพิ่มหรือแก้ไขรอบปีการศึกษาในไฟล์ตั้งค่า */
@@ -198,11 +393,15 @@ function save_year_round(int $year, string $startDate, string $endDate, bool $is
 
     $settings = app_settings();
     $rounds   = year_rounds();
+    $keepSems = is_array($rounds[$year]['required_semesters'] ?? null)
+        ? $rounds[$year]['required_semesters']
+        : [1, 2];
     $rounds[$year] = [
-        'year_be'    => $year,
-        'start_date' => $startDate,
-        'end_date'   => $endDate,
-        'is_open'    => $isOpen,
+        'year_be'            => $year,
+        'start_date'         => $startDate,
+        'end_date'           => $endDate,
+        'is_open'            => $isOpen,
+        'required_semesters' => $keepSems,
     ];
     krsort($rounds, SORT_NUMERIC);
     $roundsOut = [];

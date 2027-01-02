@@ -73,10 +73,11 @@ foreach ($reportStatsRows as $st) {
     ];
     if (!isset($rounds[$y])) {
         $rounds[$y] = [
-            'year_be'    => $y,
-            'start_date' => '',
-            'end_date'   => '',
-            'is_open'    => true,
+            'year_be'            => $y,
+            'start_date'         => '',
+            'end_date'           => '',
+            'is_open'            => true,
+            'required_semesters' => [1, 2],
         ];
     }
 }

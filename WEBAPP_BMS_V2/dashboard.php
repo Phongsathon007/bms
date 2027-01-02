@@ -14,9 +14,40 @@ $showOwnWork  = !$isAdmin && !$isDirector && $myId !== '';
 $canApproveAny = (($user['role'] ?? '') === 'CURRICULUM_OFFICER') || is_dept_head($user);
 $showQueue    = !$isAdmin && !$isDirector && $canApproveAny && $myId !== '';
 
-// หน้าหลักไม่มีฟอร์มสำหรับบทบาทอื่น - กัน POST ที่ไม่ใช่ ADMIN
-if (!$isAdmin && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    error_page(403, 'ไม่อนุญาตให้ทำรายการนี้', 'หน้าหลักไม่มีรายการที่บัญชีของคุณส่งได้', $user);
+// จัดการ POST: ผู้ใช้ที่มีรายงานของตนเองสามารถเปิด/ปิดภาคเรียนของตนเองได้จากหน้าหลัก
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+    $postAction = trim((string)($_POST['action'] ?? ''));
+    if ($postAction === 'toggle_semester') {
+        if (!$showOwnWork) {
+            error_page(403, 'ไม่อนุญาตให้ทำรายการนี้', 'บัญชีของคุณไม่มีรายงานของตนเอง', $user);
+        }
+        check_csrf();
+        $toggleYear = (int)($_POST['year_be'] ?? 0);
+        $sem        = (int)($_POST['semester'] ?? 0);
+        $enable     = ((string)($_POST['enable'] ?? '1')) === '1';
+        try {
+            if ($toggleYear !== 2569 || $toggleYear !== active_year()) {
+                throw new InvalidArgumentException('สามารถปรับสถานะภาคเรียนได้เฉพาะปีการศึกษา 2569 เท่านั้น');
+            }
+            if (!$enable) {
+                $curSt = (string)(scalar(
+                    'SELECT status FROM TBReport WHERE teacher_id = ? AND academic_year = ? AND semester = ?',
+                    [$myId, $toggleYear, $sem]
+                ) ?? '');
+                if (in_array($curSt, ['PENDING', 'APPROVED'], true)) {
+                    throw new InvalidArgumentException('รายงานที่ส่งหรืออนุมัติแล้วไม่สามารถปิดใช้งานได้');
+                }
+            }
+            set_teacher_semester($toggleYear, $sem, $enable, $myId);
+            flash(($enable ? 'เปิดจัดทำรายงาน' : 'ระบุงดจัดทำรายงาน') . semester_name($sem) . ' ปีการศึกษา ' . $toggleYear . ' แล้ว');
+        } catch (Throwable $e) {
+            flash($e->getMessage(), 'err');
+        }
+        redirect('dashboard.php');
+    }
+    if (!$isAdmin) {
+        error_page(403, 'ไม่อนุญาตให้ทำรายการนี้', 'หน้าหลักไม่มีรายการที่บัญชีของคุณส่งได้', $user);
+    }
 }
 
 $yearBe   = active_year();
@@ -28,6 +59,17 @@ $roundWindowText = ($roundRd['start_date'] !== '' || $roundRd['end_date'] !== ''
       . ' - '
       . ($roundRd['end_date'] !== '' ? date_th_short($roundRd['end_date']) : 'ไม่กำหนด'))
     : 'ไม่จำกัดช่วงวันที่';
+
+// ภาคเรียนที่ต้องจัดทำรายงานของปีการศึกษานี้ (ระดับโรงเรียน + ระดับรายบุคคล)
+$requiredSems   = year_required_semesters($yearBe);
+$semCount       = count($requiredSems);
+$myRequiredSems = $myId !== '' ? teacher_required_semesters($yearBe, $myId) : $requiredSems;
+$disabledSems   = array_values(array_diff([1, 2], $myRequiredSems));
+$semInSql       = $requiredSems ? implode(',', $requiredSems) : '0';
+$semCardLabel   = semesters_label($myRequiredSems);
+$expectedNote   = $semCount === 2
+    ? '2 ภาคเรียน/คน'
+    : ($semCount === 1 ? '1 ภาคเรียน/คน' : 'ไม่ต้องจัดทำรายงาน');
 
 // รายงานของฉันทุกปี (รายงานรายภาคเรียน: 1 ครู = 2 ฉบับ/ปี)
 $mine = $myId ? all(
@@ -51,19 +93,24 @@ foreach ($mine as $m) {
 }
 
 // "รายงานของฉัน" แสดงรายงานปีปัจจุบันทั้ง 2 ภาคเรียนในทุกสถานะ
-// (ยังไม่รายงาน / DRAFT / PENDING / REVISION / APPROVED) โดยใช้สีตามสถานะบนการ์ด
+// (ยังไม่รายงาน / ไม่ต้องจัดทำ / DRAFT / PENDING / REVISION / APPROVED)
 $workItems = [];
 $editableReports = [];
 $missingSems = [];
 foreach ([1, 2] as $sem) {
     $rep = $currentBySem[$sem];
-    $workItems[] = ['semester' => $sem, 'report' => $rep];
+    $isRequired = in_array($sem, $myRequiredSems, true);
+    $workItems[] = ['semester' => $sem, 'report' => $rep, 'required' => $isRequired];
     if (!$rep) {
-        $missingSems[] = $sem;
+        if ($isRequired) {
+            $missingSems[] = $sem;
+        }
         continue;
     }
     if ($rep['status'] === 'REVISION' || ($rep['status'] === 'DRAFT' && $roundSt['open'])) {
-        $editableReports[] = $rep;
+        if ($isRequired) {
+            $editableReports[] = $rep;
+        }
     }
 }
 $firstEditable = $editableReports[0] ?? null;
@@ -80,7 +127,7 @@ if ($showQueue) {
            FROM TBReport r
            JOIN TBTeacher t    ON t.teacher_id = r.teacher_id
            JOIN TBDepartment d ON d.dept_id = t.dept_id
-          WHERE r.status = 'PENDING' AND r.academic_year = ?
+          WHERE r.status = 'PENDING' AND r.academic_year = ? AND r.semester IN ($semInSql)
           ORDER BY r.submitted_at",
         [$yearBe]
     );
@@ -97,53 +144,94 @@ $draftCnt = $pendingCnt = $revisionCnt = $approvedCnt = 0;
 $submittedCnt = $notStarted = 0;
 $submitPct = $approvePct = 0.0;
 $deptProgress = [];
+$deptExpectedMap = [];
 if ($canSeeSchool) {
-$totalTeachers = (int) scalar('SELECT COUNT(*) FROM TBTeacher');
-$schoolRow = one(
-    "SELECT COUNT(*) AS total_reports,
-            COALESCE(SUM(status = 'DRAFT'), 0) AS draft_cnt,
-            COALESCE(SUM(status = 'PENDING'), 0) AS pending_cnt,
-            COALESCE(SUM(status = 'REVISION'), 0) AS revision_cnt,
-            COALESCE(SUM(status = 'APPROVED'), 0) AS approved_cnt
-       FROM TBReport
-      WHERE academic_year = ?",
-    [$yearBe]
-) ?? [];
+$allTeachersList = all('SELECT teacher_id, dept_id FROM TBTeacher');
+$totalTeachers   = count($allTeachersList);
+$expectedReports = 0;
+foreach ($allTeachersList as $tRow) {
+    $tid = (string)$tRow['teacher_id'];
+    $did = (string)$tRow['dept_id'];
+    $tReqCnt = count(teacher_required_semesters($yearBe, $tid));
+    $expectedReports += $tReqCnt;
+    $deptExpectedMap[$did] = ($deptExpectedMap[$did] ?? 0) + $tReqCnt;
+}
 
-$totalReports = (int) ($schoolRow['total_reports'] ?? 0);
-$draftCnt     = (int) ($schoolRow['draft_cnt'] ?? 0);
-$pendingCnt   = (int) ($schoolRow['pending_cnt'] ?? 0);
-$revisionCnt  = (int) ($schoolRow['revision_cnt'] ?? 0);
-$approvedCnt  = (int) ($schoolRow['approved_cnt'] ?? 0);
+$allYearReports = all(
+    "SELECT r.report_id, r.teacher_id, r.semester, r.status, t.dept_id
+       FROM TBReport r
+       JOIN TBTeacher t ON t.teacher_id = r.teacher_id
+      WHERE r.academic_year = ? AND r.semester IN ($semInSql)",
+    [$yearBe]
+);
+$totalReports = 0;
+$deptCountsMap = [];
+foreach ($allYearReports as $yrRep) {
+    $tid = (string)$yrRep['teacher_id'];
+    $did = (string)$yrRep['dept_id'];
+    $rSem = (int)($yrRep['semester'] ?? 1);
+    if (!teacher_semester_enabled($yearBe, $rSem, $tid)) {
+        continue;
+    }
+    $totalReports++;
+    $st = (string)$yrRep['status'];
+    if ($st === 'DRAFT') {
+        $draftCnt++;
+    } elseif ($st === 'PENDING') {
+        $pendingCnt++;
+    } elseif ($st === 'REVISION') {
+        $revisionCnt++;
+    } elseif ($st === 'APPROVED') {
+        $approvedCnt++;
+    }
+    if (!isset($deptCountsMap[$did])) {
+        $deptCountsMap[$did] = ['DRAFT' => 0, 'PENDING' => 0, 'REVISION' => 0, 'APPROVED' => 0];
+    }
+    if (isset($deptCountsMap[$did][$st])) {
+        $deptCountsMap[$did][$st]++;
+    }
+}
 $submittedCnt = $pendingCnt + $approvedCnt;
-// 1 ครู = 2 รายงาน/ปี (ภาคเรียนที่ 1 และ 2)
-$expectedReports = $totalTeachers * 2;
 $notStarted   = max(0, $expectedReports - $totalReports);
 $submitPct    = $expectedReports > 0 ? round(($submittedCnt / $expectedReports) * 100, 1) : 0.0;
 $approvePct   = $expectedReports > 0 ? round(($approvedCnt / $expectedReports) * 100, 1) : 0.0;
 
 // ความคืบหน้าแยกตามกลุ่มสาระการเรียนรู้ / กลุ่มงาน
 $deptProgress = all(
-    "SELECT d.dept_id, d.dept_name,
-            COUNT(DISTINCT t.teacher_id) AS teacher_cnt,
-            COUNT(DISTINCT r.report_id) AS report_cnt,
-            COALESCE(SUM(r.status = 'DRAFT'), 0) AS draft_cnt,
-            COALESCE(SUM(r.status = 'PENDING'), 0) AS pending_cnt,
-            COALESCE(SUM(r.status = 'REVISION'), 0) AS revision_cnt,
-            COALESCE(SUM(r.status = 'APPROVED'), 0) AS approved_cnt
+    'SELECT d.dept_id, d.dept_name, COUNT(DISTINCT t.teacher_id) AS teacher_cnt
        FROM TBDepartment d
        LEFT JOIN TBTeacher t ON t.dept_id = d.dept_id
-       LEFT JOIN TBReport r  ON r.teacher_id = t.teacher_id AND r.academic_year = ?
       GROUP BY d.dept_id, d.dept_name
-      ORDER BY d.dept_id",
-    [$yearBe]
+      ORDER BY d.dept_id'
 );
+foreach ($deptProgress as &$dpRef) {
+    $did = (string)$dpRef['dept_id'];
+    $dc  = $deptCountsMap[$did] ?? ['DRAFT' => 0, 'PENDING' => 0, 'REVISION' => 0, 'APPROVED' => 0];
+    $dpRef['draft_cnt']    = $dc['DRAFT'];
+    $dpRef['pending_cnt']  = $dc['PENDING'];
+    $dpRef['revision_cnt'] = $dc['REVISION'];
+    $dpRef['approved_cnt'] = $dc['APPROVED'];
+    $dpRef['expected_cnt'] = $deptExpectedMap[$did] ?? ((int)$dpRef['teacher_cnt'] * $semCount);
+}
+unset($dpRef);
 }
 
 $displayName = trim(teacher_name($user));
 if ($displayName === '') {
     $displayName = (string) ($user['username'] ?? '');
 }
+
+// บรรทัดรองใต้ชื่อ: กลุ่มสาระ/กลุ่มงานที่สังกัด ถ้าไม่มีให้ใช้ชื่อบทบาทแทน
+$greetSub = '';
+if (!empty($user['dept_name'])) {
+    $greetSub = dept_full_label((string)$user['dept_name'], (string)($user['dept_id'] ?? ''));
+} elseif (!empty($user['role'])) {
+    $greetSub = role_label((string)$user['role']);
+}
+$greetingSubHtml = $greetSub !== '' && $greetSub !== '-'
+    ? '<span class="d2-greeting-sub">' . h($greetSub) . '</span>'
+    : '';
+
 if ($isAdmin) {
     // ADMIN คงการแสดงผลแบบเดิม
     $greetingHtml = h('สวัสดี, ' . $displayName);
@@ -183,8 +271,8 @@ page_head('หน้าหลัก', $user);
 ?>
 <div class="page-head">
   <div class="page-head-copy">
-    <span class="eyebrow"><?= $canSeeSchool ? 'ภาพรวมทั้งโรงเรียน' : 'รายงานของฉัน' ?> · ปีการศึกษา <?= $yearLabel ?><?= !empty($user['dept_name']) ? ' · ' . h(dept_full_label($user['dept_name'], $user['dept_id'] ?? '')) : '' ?></span>
-    <h1 class="d2-greeting"><?= $greetingHtml ?></h1>
+    <span class="eyebrow"><?= $canSeeSchool ? 'ภาพรวมทั้งโรงเรียน' : 'รายงานของฉัน' ?> · ปีการศึกษา <?= $yearLabel ?></span>
+    <h1 class="d2-greeting"><?= $greetingHtml ?><?= $greetingSubHtml ?></h1>
     <p class="page-sub"><?= $isAdmin
         ? 'ติดตามความคืบหน้าการส่งรายงานทั้งโรงเรียน และเข้าถึงเมนูจัดการระบบได้จากหน้านี้'
         : ($isDirector
@@ -231,16 +319,22 @@ page_head('หน้าหลัก', $user);
 <section class="card d2-section" aria-label="รายงานของฉัน">
   <div class="card-head">
     <h2>รายงานของฉัน</h2>
-    <span class="muted">ปีการศึกษา <?= (int)$yearBe ?> · ภาคเรียนที่ 1 และ 2</span>
+    <span class="muted">ปีการศึกษา <?= (int)$yearBe ?> · <?= h($semCardLabel) ?><?= $disabledSems ? ' · ไม่ต้องทำ' . h(implode(' และ ', array_map(static fn($s) => 'ภาคเรียนที่ ' . $s, $disabledSems))) : '' ?></span>
   </div>
   <div class="mr-body">
     <div class="mr-grid">
       <?php foreach ($workItems as $wi):
         $sem = (int)$wi['semester'];
         $rep = $wi['report'];
-        $statusRaw = $rep ? (string)$rep['status'] : 'NOTYET';
-        $stKey = strtolower($statusRaw); // approved / pending / draft / revision / notyet
-        $repEditable = $rep && ($statusRaw === 'REVISION' || ($statusRaw === 'DRAFT' && $roundSt['open']));
+        $isRequired = !empty($wi['required']);
+        $schoolSemOpen = in_array($sem, $requiredSems, true);
+        $statusRaw = !$isRequired ? 'SKIP' : ($rep ? (string)$rep['status'] : 'NOTYET');
+        $stKey = strtolower($statusRaw); // approved / pending / draft / revision / notyet / skip
+        $repEditable = $rep && $isRequired && ($statusRaw === 'REVISION' || ($statusRaw === 'DRAFT' && $roundSt['open']));
+        $lockDisable = $isRequired && $rep && in_array($statusRaw, ['PENDING', 'APPROVED'], true);
+        $confirmAttrs = $isRequired
+            ? ' data-confirm-title="ยืนยันการงดจัดทำรายงาน" data-confirm-text="ต้องการงดจัดทำรายงานภาคเรียนที่ ' . $sem . ' ปีการศึกษา ' . (int)$yearBe . ' หรือไม่? เมื่อระบุแล้วจะไม่สามารถสร้างหรือแก้ไขรายงานภาคเรียนนี้ได้"'
+            : '';
         ?>
         <article class="mr-card" data-status="<?= h($stKey) ?>">
           <div class="mr-top">
@@ -248,11 +342,39 @@ page_head('หน้าหลัก', $user);
               <div class="mr-kicker">ภาคเรียนที่</div>
               <h3 class="mr-title"><?= $sem ?>/<?= (int)$yearBe ?></h3>
             </div>
-            <?= $rep ? badge($statusRaw) : '<span class="badge st-notyet">ยังไม่รายงาน</span>' ?>
+            <div class="mr-top-actions">
+              <?php if (!$isRequired): ?>
+                <span class="badge st-skip">ไม่ต้องจัดทำ</span>
+              <?php else: ?>
+                <?= $rep ? badge($statusRaw) : '<span class="badge st-notyet">ยังไม่รายงาน</span>' ?>
+              <?php endif; ?>
+              <?php if ($yearBe === 2569 && $schoolSemOpen): ?>
+                <?php if ($lockDisable): ?>
+                  <button class="mr-sem-btn is-disable" type="button" disabled
+                          title="รายงานที่ส่งหรืออนุมัติแล้วไม่สามารถงดจัดทำได้">งดจัดทำรายงาน</button>
+                <?php else: ?>
+                  <form method="post" action="dashboard.php" class="mr-sem-form"<?= $confirmAttrs ?>>
+                    <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+                    <input type="hidden" name="action" value="toggle_semester">
+                    <input type="hidden" name="year_be" value="<?= (int)$yearBe ?>">
+                    <input type="hidden" name="semester" value="<?= $sem ?>">
+                    <input type="hidden" name="enable" value="<?= $isRequired ? '0' : '1' ?>">
+                    <button class="mr-sem-btn <?= $isRequired ? 'is-disable' : 'is-enable' ?>" type="submit"
+                            title="<?= $isRequired ? 'คลิกเพื่อระบุว่างดจัดทำรายงานภาคเรียนนี้' : 'คลิกเพื่อเปิดจัดทำรายงานภาคเรียนนี้' ?>">
+                      <?= $isRequired ? 'งดจัดทำรายงาน' : 'เปิดจัดทำรายงาน' ?>
+                    </button>
+                  </form>
+                <?php endif; ?>
+              <?php endif; ?>
+            </div>
           </div>
           <div class="mr-meta">
             <?php if (!$rep): ?>
-              <div>สถานะ<strong>ยังไม่ได้สร้างรายงานภาคเรียนที่ <?= $sem ?></strong></div>
+              <?php if (!$isRequired): ?>
+                <div>สถานะ<strong>ไม่ต้องจัดทำรายงานภาคเรียนที่ <?= $sem ?></strong></div>
+              <?php else: ?>
+                <div>สถานะ<strong>ยังไม่ได้สร้างรายงานภาคเรียนที่ <?= $sem ?></strong></div>
+              <?php endif; ?>
             <?php else: ?>
               <div>ส่งรายงานเมื่อ<strong><?= $rep['submitted_at'] ? h(date_th($rep['submitted_at'])) : 'ยังไม่ส่ง' ?></strong></div>
               <?php if ($statusRaw === 'PENDING'): ?>
@@ -266,7 +388,9 @@ page_head('หน้าหลัก', $user);
           </div>
           <div class="mr-act">
             <?php if (!$rep): ?>
-              <?php if ($roundSt['open']): ?>
+              <?php if (!$isRequired): ?>
+                <span class="mr-skip-note">ภาคเรียนนี้ไม่ต้องจัดทำรายงาน</span>
+              <?php elseif ($roundSt['open']): ?>
                 <form method="post" action="create_report.php" class="mr-act-form">
                   <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
                   <input type="hidden" name="year_be" value="<?= (int)$yearBe ?>">
@@ -356,7 +480,7 @@ page_head('หน้าหลัก', $user);
     <div class="d2-kpi">
       <span class="d2-kpi__lbl">ครูทั้งหมด</span>
       <strong class="d2-kpi__val"><?= $totalTeachers ?></strong>
-      <span class="d2-kpi__sub">ยังไม่ได้สร้าง <?= $notStarted ?> ฉบับ (2 ภาคเรียน/คน)</span>
+      <span class="d2-kpi__sub">ยังไม่ได้สร้าง <?= $notStarted ?> ฉบับ (<?= h($expectedNote) ?>)</span>
     </div>
     <div class="d2-kpi d2-kpi--muted">
       <span class="d2-kpi__lbl">ฉบับร่าง</span>
@@ -416,7 +540,7 @@ page_head('หน้าหลัก', $user);
         $dRev   = (int) $dp['revision_cnt'];
         $dApp   = (int) $dp['approved_cnt'];
         $dSub   = $dPend + $dApp;
-        $dExpected = $tCnt * 2;
+        $dExpected = (int)($dp['expected_cnt'] ?? ($tCnt * $semCount));
         $dPct   = $dExpected > 0 ? round(($dSub / $dExpected) * 100, 1) : 0.0;
       ?>
         <tr>
@@ -506,5 +630,62 @@ page_head('หน้าหลัก', $user);
     <?php endforeach; ?>
   </div>
 </section>
+<?php endif; ?>
+
+<?php if ($showOwnWork): ?>
+<div class="session-modal" id="semConfirmModal" hidden>
+  <div class="session-modal__card" role="dialog" aria-modal="true"
+       aria-labelledby="semConfirmTitle" aria-describedby="semConfirmText">
+    <span class="session-modal__icon" aria-hidden="true">!</span>
+    <h3 id="semConfirmTitle">ยืนยันการงดจัดทำรายงาน</h3>
+    <p id="semConfirmText"></p>
+    <div class="session-modal__actions">
+      <button type="button" class="btn btn-line" id="semConfirmCancel">ยกเลิก</button>
+      <button type="button" class="btn" id="semConfirmOk">ยืนยันงดจัดทำรายงาน</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var modal = document.getElementById('semConfirmModal');
+  if (!modal) return;
+  var titleEl = document.getElementById('semConfirmTitle');
+  var textEl  = document.getElementById('semConfirmText');
+  var btnOk   = document.getElementById('semConfirmOk');
+  var btnCancel = document.getElementById('semConfirmCancel');
+  var pendingForm = null;
+
+  function closeModal() {
+    modal.hidden = true;
+    pendingForm = null;
+  }
+
+  document.querySelectorAll('.mr-sem-form[data-confirm-text]').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      pendingForm = form;
+      titleEl.textContent = form.getAttribute('data-confirm-title') || 'ยืนยันรายการ';
+      textEl.textContent  = form.getAttribute('data-confirm-text') || '';
+      modal.hidden = false;
+      btnCancel.focus();
+    });
+  });
+
+  btnOk.addEventListener('click', function () {
+    if (!pendingForm) return;
+    var f = pendingForm;
+    pendingForm = null;
+    modal.hidden = true;
+    f.submit();
+  });
+  btnCancel.addEventListener('click', closeModal);
+  modal.addEventListener('click', function (e) {
+    if (e.target === modal) closeModal();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !modal.hidden) closeModal();
+  });
+})();
+</script>
 <?php endif; ?>
 <?php page_foot();

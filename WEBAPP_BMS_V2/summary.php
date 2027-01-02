@@ -119,6 +119,13 @@ if (!in_array($tab, ['school', 'dept', 'tracking'], true)) {
     $tab = 'school';
 }
 
+// ภาคเรียนที่ต้องจัดทำรายงานของปีที่เลือก (ใช้คำนวณยอดต้องทำ/ความคืบหน้า)
+$requiredSems = year_required_semesters($yearBe);
+$semCount     = count($requiredSems);
+$semNote      = $semCount === 2
+    ? '2 ภาคเรียน/คน'
+    : ($semCount === 1 ? '1 ภาคเรียน/คน · ' . semesters_label($requiredSems) : 'ไม่ต้องจัดทำรายงาน');
+
 /* ---------- ข้อมูลตั้งต้น ---------- */
 $teacherCounts = [];
 foreach (all('SELECT dept_id, COUNT(*) AS cnt FROM TBTeacher GROUP BY dept_id') as $row) {
@@ -411,14 +418,26 @@ $trackTotal = [
     'REVISION'    => 0,
     'APPROVED'    => 0,
 ];
+$deptExpectedCounts = [];
+foreach (all('SELECT teacher_id, dept_id FROM TBTeacher') as $tRow) {
+    $did = (string)$tRow['dept_id'];
+    $tid = (string)$tRow['teacher_id'];
+    $deptExpectedCounts[$did] = ($deptExpectedCounts[$did] ?? 0) + count(teacher_required_semesters($yearBe, $tid));
+}
+$trackExpectedTotal = 0;
 foreach ($depts as $d) {
     $did = (string)$d['dept_id'];
     $total = $teacherCounts[$did] ?? 0;
-    $expected = $total * 2; // 1 ครู = 2 ภาคเรียน/ปี
-    // นับจำนวนรายงานจริงแยกตามสถานะ (สอดคล้องกับภาพรวมในหน้าแรก)
+    $expected = $deptExpectedCounts[$did] ?? ($total * $semCount);
+    $trackExpectedTotal += $expected;
+    // นับจำนวนรายงานจริงแยกตามสถานะ (เฉพาะภาคเรียนที่ครูต้องจัดทำรายงาน)
     $st = ['DRAFT' => 0, 'PENDING' => 0, 'REVISION' => 0, 'APPROVED' => 0, 'total' => 0];
     foreach ($reportsByTeacher[$did] ?? [] as $tid => $reps) {
+        $tReqSems = teacher_required_semesters($yearBe, (string)$tid);
         foreach ($reps as $rep) {
+            if (!in_array((int)($rep['semester'] ?? 1), $tReqSems, true)) {
+                continue;
+            }
             $statusKey = (string)$rep['status'];
             if (isset($st[$statusKey])) {
                 $st[$statusKey]++;
@@ -448,7 +467,7 @@ foreach ($depts as $d) {
     $trackTotal['REVISION']    += (int)$st['REVISION'];
     $trackTotal['APPROVED']    += (int)$st['APPROVED'];
 }
-$trackExpected = $trackTotal['teachers'] * 2;
+$trackExpected = $trackExpectedTotal;
 $trackTotal['pct'] = $trackExpected > 0
     ? round(($trackTotal['APPROVED'] / $trackExpected) * 100, 1)
     : 0.0;
@@ -814,7 +833,7 @@ page_head('รายงานสรุป', $user);
   <div class="card">
     <div class="card-head">
       <h2><?= ui_icon('history') ?>ติดตามสถานะการส่งรายงาน</h2>
-      <span class="muted" style="font-size:.82rem">ทุกสถานะการส่งรายงาน (นับเป็นฉบับ · 2 ภาคเรียน/คน)</span>
+      <span class="muted" style="font-size:.82rem">ทุกสถานะการส่งรายงาน (นับเป็นฉบับ · <?= h($semNote) ?>)</span>
     </div>
     <?php if (!$tracking): ?>
       <div class="empty-state compact"><b>ยังไม่มีข้อมูลกลุ่มสาระการเรียนรู้</b></div>
