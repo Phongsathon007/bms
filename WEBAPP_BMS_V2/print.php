@@ -159,7 +159,7 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>รายงานการใช้หลักสูตรสถานศึกษา - <?= thai_wrap(teacher_name($r)) ?></title>
 <link rel="icon" type="image/png" href="assets/LOGO_BMS.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -439,6 +439,7 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
 
   @media print {
     @page { size: A4; margin: 2.54cm; }
+    .sheet { zoom: 1 !important; }
     body { background: #fff; line-height: 1.28; margin: 0; }
     .page-paper {
       width: auto;
@@ -456,6 +457,7 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
     .no-print { display: none !important; }
   }
 </style>
+<link rel="stylesheet" href="assets/print-responsive.css?v=<?= @filemtime(__DIR__ . '/assets/print-responsive.css') ?: '1' ?>">
 </head>
 <body>
   <div class="no-print print-header">
@@ -485,6 +487,14 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
     </div>
   </div>
 
+  <div class="no-print ph-zoom" role="group" aria-label="ย่อขยายหน้ากระดาษ">
+    <button type="button" class="pz-btn" data-zoom="out" aria-label="ย่อหน้ากระดาษ">−</button>
+    <span class="pz-val" id="printZoomVal" aria-live="polite">100%</span>
+    <button type="button" class="pz-btn" data-zoom="in" aria-label="ขยายหน้ากระดาษ">+</button>
+    <button type="button" class="pz-fit" data-zoom="fit" aria-label="พอดีความกว้างจอ">พอดี</button>
+  </div>
+
+<div class="print-stage">
 <div class="sheet thai-distribute">
 
 <div class="page-paper">
@@ -601,5 +611,7 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
 </div>
 
 </div>
+</div>
+<script src="assets/print-responsive.js?v=<?= @filemtime(__DIR__ . '/assets/print-responsive.js') ?: '1' ?>"></script>
 </body>
 </html>

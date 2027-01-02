@@ -372,7 +372,7 @@ function ref_option(string $label, $id): string
 }
 
 $subjectTypes = all('SELECT subject_type_id, subject_type_name FROM TBSubjectType ORDER BY subject_type_id');
-$departments = all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_name');
+$departments = all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_id');
 $subjects = all(
   'SELECT s.subject_id, s.subject_name, s.credits, s.unit_times, s.plan_times, s.total_hours,
             s.dept_id, d.dept_name

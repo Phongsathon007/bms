@@ -28,7 +28,7 @@ if (!in_array($yearBe, $years, true)) {
 // ผู้บริหาร / เจ้าหน้าที่หลักสูตร / ADMIN → เห็นทุกกลุ่มสาระ และมีตัวกรองกลุ่มสาระ
 $canAllDepts = in_array($user['role'], ['ADMIN', 'CURRICULUM_OFFICER', 'DIRECTOR'], true);
 $depts = $canAllDepts
-    ? all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_name, dept_id')
+    ? all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_id')
     : [];
 $deptId = $canAllDepts ? trim((string)($_GET['dept_id'] ?? '')) : '';
 if ($deptId !== '') {
@@ -77,7 +77,7 @@ $rows = all(
        JOIN TBDepartment d ON d.dept_id = t.dept_id
       WHERE ' . implode(' AND ', $where) . "
       ORDER BY FIELD(r.status, 'PENDING', 'DRAFT', 'REVISION', 'APPROVED'),
-               d.dept_name, t.teacher_name, t.prefix, t.teacher_id",
+               d.dept_id, t.teacher_name, t.prefix, t.teacher_id",
     $params
 );
 

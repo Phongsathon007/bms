@@ -34,6 +34,9 @@ function ui_icon(string $name, string $class = 'ico'): string
         'chart'    => '<path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/>',
         'panel-collapse' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m16 9-3 3 3 3"/>',
         'panel-expand'   => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m12 9 3 3-3 3"/>',
+        'more'     => '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+        'close'    => '<path d="M6 6l12 12M18 6 6 18"/>',
+        'grid'     => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     ];
     $path = $icons[$name] ?? '';
     if ($path === '') {
@@ -77,13 +80,6 @@ function page_head(string $title, ?array $user = null): void
         'audit'    => $inAdminDir && $script === 'audit.php',
     ];
 
-    $initial = '';
-    if ($user) {
-        $first   = trim((string)($user['teacher_name'] ?? ''));
-        $initial = $first !== ''
-            ? (function_exists('mb_substr') ? mb_substr($first, 0, 1, 'UTF-8') : substr($first, 0, 1))
-            : '';
-    }
     // ADMIN อาจไม่มีข้อมูลครูผูกอยู่ → แสดงชื่อผู้ใช้แทน
     $displayName = $user ? trim(teacher_name($user)) : '';
     if ($user && $displayName === '') {
@@ -93,7 +89,7 @@ function page_head(string $title, ?array $user = null): void
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b4634">
 <script>
 (function () {
@@ -112,6 +108,7 @@ function page_head(string $title, ?array $user = null): void
 <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="<?= $base ?>assets/LOGO_BMS.png">
 <link rel="stylesheet" href="<?= $base ?>assets/app.css?v=<?= @filemtime(__DIR__ . '/../assets/app.css') ?: '1' ?>">
+<link rel="stylesheet" href="<?= $base ?>assets/responsive.css?v=<?= @filemtime(__DIR__ . '/../assets/responsive.css') ?: '1' ?>">
 </head>
 <body class="<?= $user ? 'app' : 'auth' ?>">
 <a class="skip-link" href="#main">ข้ามไปที่เนื้อหา</a>
@@ -181,7 +178,7 @@ function page_head(string $title, ?array $user = null): void
 
   <div class="side-foot">
     <div class="side-user" data-tip="<?= h($displayName . ' · ' . role_label($user['role'])) ?>">
-      <span class="avatar"><?= $initial !== '' ? h($initial) : ui_icon('user') ?></span>
+      <span class="avatar"><?= ui_icon('user') ?></span>
       <span class="side-user-copy">
         <b><?= h($displayName) ?></b>
         <small><?= h(role_label($user['role'])) ?></small>
@@ -267,6 +264,121 @@ function page_foot(): void
       </footer>
     </div>
 
+<?php
+    /* ---------- มือถือ: bottom navigation + bottom sheet ---------- */
+    $mScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    $mHomeOn = in_array($mScript, ['dashboard.php', 'report.php', 'create_report.php'], true);
+    $mReviewOn = in_array($mScript, ['review.php', 'review_list.php'], true);
+    $mSummaryOn = in_array($mScript, ['summary.php', 'summary_print.php'], true);
+    $mProfileOn = $mScript === 'profile.php';
+    $mYearOn = $mScript === 'academic_year.php';
+    $mPassOn = $mScript === 'password.php';
+    $mCanProfile = in_array($user['role'], ['TEACHER', 'DEPT_HEAD', 'CURRICULUM_OFFICER', 'DIRECTOR'], true) && !empty($user['teacher_id']);
+    $mIsAdmin = ($user['role'] ?? '') === 'ADMIN';
+    $mInAdmin = $base === '../';
+    $mAdminOn = [
+        'overview'    => $mInAdmin && $mScript === 'index.php',
+        'departments' => $mInAdmin && $mScript === 'departments.php',
+        'tables'      => $mInAdmin && in_array($mScript, ['tables.php', 'table.php', 'row.php'], true),
+        'backup'      => $mInAdmin && $mScript === 'backup.php',
+        'restore'     => $mInAdmin && $mScript === 'restore.php',
+        'audit'       => $mInAdmin && $mScript === 'audit.php',
+    ];
+    $mName = trim(teacher_name($user));
+    if ($mName === '') {
+        $mName = (string)($user['username'] ?? '');
+    }
+    $mRole = role_label($user['role']);
+
+    $mPrimary = [];
+    $mPrimary[] = ['href' => $base . 'dashboard.php', 'icon' => 'home', 'label' => 'หน้าหลัก', 'on' => $mHomeOn];
+    if (is_manager($user)) {
+        $mPrimary[] = ['href' => $base . 'review_list.php', 'icon' => 'report', 'label' => 'ตรวจรายงาน', 'on' => $mReviewOn];
+    }
+    if (can_view_summary($user)) {
+        $mPrimary[] = ['href' => $base . 'summary.php', 'icon' => 'chart', 'label' => 'สรุป', 'on' => $mSummaryOn];
+    }
+    if ($mCanProfile && count($mPrimary) < 3) {
+        $mPrimary[] = ['href' => $base . 'profile.php', 'icon' => 'user', 'label' => 'ข้อมูลส่วนตัว', 'on' => $mProfileOn];
+    }
+    $mMenu = [
+        ['href' => $base . 'dashboard.php', 'icon' => 'home', 'label' => 'หน้าหลัก', 'on' => $mHomeOn],
+    ];
+    if (is_manager($user)) {
+        $mMenu[] = ['href' => $base . 'review_list.php', 'icon' => 'report', 'label' => 'รายงานในกลุ่มสาระ', 'on' => $mReviewOn];
+    }
+    if (can_view_summary($user)) {
+        $mMenu[] = ['href' => $base . 'summary.php', 'icon' => 'chart', 'label' => 'รายงานสรุป', 'on' => $mSummaryOn];
+    }
+    if ($mCanProfile) {
+        $mMenu[] = ['href' => $base . 'profile.php', 'icon' => 'user', 'label' => 'ข้อมูลส่วนตัว', 'on' => $mProfileOn];
+    }
+    if (can_set_year($user)) {
+        $mMenu[] = ['href' => $base . 'academic_year.php', 'icon' => 'calendar', 'label' => 'ปีการศึกษา', 'on' => $mYearOn];
+    }
+    $mMenu[] = ['href' => $base . 'password.php', 'icon' => 'key', 'label' => 'เปลี่ยนรหัสผ่าน', 'on' => $mPassOn];
+    $mAdminMenu = $mIsAdmin ? [
+        ['href' => $base . 'admin/index.php', 'icon' => 'db', 'label' => 'ภาพรวมฐานข้อมูล', 'on' => $mAdminOn['overview']],
+        ['href' => $base . 'admin/departments.php', 'icon' => 'user', 'label' => 'ประธานกลุ่มสาระ', 'on' => $mAdminOn['departments']],
+        ['href' => $base . 'admin/tables.php', 'icon' => 'list', 'label' => 'ตารางทั้งหมด', 'on' => $mAdminOn['tables']],
+        ['href' => $base . 'admin/backup.php', 'icon' => 'download', 'label' => 'สำรองข้อมูล', 'on' => $mAdminOn['backup']],
+        ['href' => $base . 'admin/restore.php', 'icon' => 'upload', 'label' => 'กู้คืนข้อมูล', 'on' => $mAdminOn['restore']],
+        ['href' => $base . 'admin/audit.php', 'icon' => 'history', 'label' => 'ประวัติการใช้งาน', 'on' => $mAdminOn['audit']],
+    ] : [];
+?>
+    <nav class="mnav" aria-label="เมนูหลักบนมือถือ">
+      <?php foreach ($mPrimary as $it): ?>
+        <a class="mnav__item<?= $it['on'] ? ' is-active' : '' ?>" href="<?= h($it['href']) ?>"<?= $it['on'] ? ' aria-current="page"' : '' ?>>
+          <?= ui_icon($it['icon']) ?><span><?= h($it['label']) ?></span>
+        </a>
+      <?php endforeach; ?>
+      <button class="mnav__item" type="button" data-sheet-open aria-haspopup="dialog" aria-controls="mobileSheet" aria-expanded="false">
+        <?= ui_icon('more') ?><span>เพิ่มเติม</span>
+      </button>
+    </nav>
+
+    <div class="msheet" id="mobileSheet" hidden>
+      <div class="msheet__scrim" data-sheet-close></div>
+      <div class="msheet__panel" role="dialog" aria-modal="true" aria-labelledby="msheetTitle">
+        <div class="msheet__head">
+          <span class="msheet__title" id="msheetTitle"><?= ui_icon('grid') ?>เมนูทั้งหมด</span>
+          <button class="msheet__close" type="button" data-sheet-close aria-label="ปิดเมนู"><?= ui_icon('close') ?></button>
+        </div>
+        <div class="msheet__body">
+          <div class="msheet__user">
+            <span class="avatar"><?= ui_icon('user') ?></span>
+            <span class="msheet__user-copy">
+              <b><?= h($mName) ?></b>
+              <small><?= h($mRole) ?></small>
+            </span>
+          </div>
+          <div class="msheet__grid">
+            <?php foreach ($mMenu as $it): ?>
+              <a class="msheet__link<?= $it['on'] ? ' is-active' : '' ?>" href="<?= h($it['href']) ?>"<?= $it['on'] ? ' aria-current="page"' : '' ?>>
+                <span class="msheet__ico"><?= ui_icon($it['icon']) ?></span>
+                <span><?= h($it['label']) ?></span>
+              </a>
+            <?php endforeach; ?>
+          </div>
+          <?php if ($mAdminMenu): ?>
+            <span class="msheet__label">ผู้ดูแลระบบ</span>
+            <div class="msheet__grid">
+              <?php foreach ($mAdminMenu as $it): ?>
+                <a class="msheet__link<?= $it['on'] ? ' is-active' : '' ?>" href="<?= h($it['href']) ?>"<?= $it['on'] ? ' aria-current="page"' : '' ?>>
+                  <span class="msheet__ico"><?= ui_icon($it['icon']) ?></span>
+                  <span><?= h($it['label']) ?></span>
+                </a>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
+          <form class="msheet__logout" method="post" action="<?= $base ?>logout.php">
+            <input type="hidden" name="csrf" value="<?= h(csrf_token()) ?>">
+            <button class="btn btn-line" type="submit"><?= ui_icon('logout') ?>ออกจากระบบ</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
     <div class="session-modal" id="sessionModal" hidden>
       <div class="session-modal__card" role="dialog" aria-modal="true"
            aria-labelledby="sessionModalTitle" aria-describedby="sessionModalText">
@@ -293,6 +405,7 @@ function page_foot(): void
     ], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
     </script>
     <script src="<?= $base ?>assets/session.js?v=<?= @filemtime(__DIR__ . '/../assets/session.js') ?: '1' ?>"></script>
+    <script src="<?= $base ?>assets/responsive.js?v=<?= @filemtime(__DIR__ . '/../assets/responsive.js') ?: '1' ?>"></script>
     <script>
     (function () {
       var body = document.body;

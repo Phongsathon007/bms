@@ -20,7 +20,7 @@ if (!$teacher) {
     error_page(404, 'ไม่พบข้อมูลครู', 'ไม่พบข้อมูลครูที่ผูกกับบัญชีของคุณในระบบ', $user);
 }
 
-$departments = all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_name');
+$departments = all('SELECT dept_id, dept_name FROM TBDepartment ORDER BY dept_id');
 
 $prefixOptions = ['นาย', 'นาง', 'นางสาว', 'ว่าที่ร้อยตรี', 'ว่าที่ร้อยตรีหญิง'];
 $currentPrefix = trim((string)($teacher['prefix'] ?? ''));

@@ -5,7 +5,11 @@ $user       = require_login();
 $isAdmin    = (($user['role'] ?? '') === 'ADMIN');
 $canSetYear = can_set_year($user);
 $isManager  = is_manager($user);
+$isDirector = (($user['role'] ?? '') === 'DIRECTOR');
 $canSeeSchool = can_view_summary($user); // ภาพรวมทั้งโรงเรียนสำหรับ ADMIN / เจ้าหน้าที่หลักสูตร / ผู้บริหาร
+$myId = trim((string)($user['teacher_id'] ?? ''));
+$showOwnWork  = !$isAdmin && !$isDirector && $myId !== '';
+$showQueue    = !$isAdmin && !$isDirector && $isManager;
 
 // หน้าหลักไม่มีฟอร์มสำหรับบทบาทอื่น - กัน POST ที่ไม่ใช่ ADMIN
 if (!$isAdmin && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
@@ -21,8 +25,6 @@ $roundWindowText = ($roundRd['start_date'] !== '' || $roundRd['end_date'] !== ''
       . ' - '
       . ($roundRd['end_date'] !== '' ? date_th_short($roundRd['end_date']) : 'ไม่กำหนด'))
     : 'ไม่จำกัดช่วงวันที่';
-
-$myId = trim((string)($user['teacher_id'] ?? ''));
 
 // รายงานของฉันทุกปี
 $mine = $myId ? all(
@@ -139,12 +141,14 @@ page_head('หน้าหลัก', $user);
     <h1><?= h($greeting) ?></h1>
     <p class="page-sub"><?= $isAdmin
         ? 'ติดตามความคืบหน้าการส่งรายงานทั้งโรงเรียน และเข้าถึงเมนูจัดการระบบได้จากหน้านี้'
-        : ($canSeeSchool
-            ? 'ติดตามความคืบหน้าการส่งรายงานทั้งโรงเรียน และสถานะรายงานของคุณ'
-            : 'ติดตามสถานะรายงานของคุณ และรายการที่ต้องดำเนินการ') ?></p>
+        : ($isDirector
+            ? 'ติดตามความคืบหน้าการส่งรายงานทั้งโรงเรียน'
+            : ($canSeeSchool
+                ? 'ติดตามความคืบหน้าการส่งรายงานทั้งโรงเรียน และสถานะรายงานของคุณ'
+                : 'ติดตามสถานะรายงานของคุณ และรายการที่ต้องดำเนินการ')) ?></p>
   </div>
   <div class="page-actions">
-    <?php if (!$isAdmin && $myId): ?>
+    <?php if ($showOwnWork): ?>
       <?php if ($current): ?>
         <?php if ($editableCurrent): ?>
           <a class="btn" href="report.php?id=<?= h(rawurlencode((string)$current['report_id'])) ?>"><?= ui_icon('edit') ?>เขียนรายงานต่อ</a>
@@ -166,8 +170,8 @@ page_head('หน้าหลัก', $user);
         <?php endif; ?>
       <?php endif; ?>
     <?php endif; ?>
-    <?php if ($isAdmin): ?>
-      <?php if ($canSetYear): ?>
+    <?php if ($isAdmin || $isDirector): ?>
+      <?php if ($isAdmin && $canSetYear): ?>
         <a class="btn btn-line" href="academic_year.php"><?= ui_icon('calendar') ?>ตั้งค่าปีการศึกษา</a>
       <?php endif; ?>
       <?php if ($isManager): ?>
@@ -176,6 +180,72 @@ page_head('หน้าหลัก', $user);
     <?php endif; ?>
   </div>
 </div>
+
+<?php if ($showOwnWork): ?>
+<!-- 2. รายงานของฉัน -->
+<section class="card d2-section" aria-label="รายงานของฉัน">
+  <div class="card-head">
+    <h2>รายงานของฉัน</h2>
+    <?= $current ? badge($current['status']) : '' ?>
+  </div>
+  <?php if ($current): ?>
+    <div class="report-meta">
+      <div class="meta-item">
+        <span class="meta-label">ปีการศึกษา</span>
+        <b><?= (int)$current['academic_year'] ?></b>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">ส่งรายงานเมื่อ</span>
+        <b><?= $current['submitted_at'] ? h(date_th($current['submitted_at'])) : 'ยังไม่ส่ง' ?></b>
+      </div>
+      <div class="meta-item">
+        <span class="meta-label">อนุมัติเมื่อ</span>
+        <b><?= $current['approved_at'] ? h(date_th($current['approved_at'])) : '-' ?></b>
+      </div>
+    </div>
+    <?php if ($current['status'] === 'REVISION' && $current['revision_note']): ?>
+      <div class="flash flash-err" style="margin:1rem 0 0">ส่งคืน <?= h($current['revision_note']) ?></div>
+    <?php endif; ?>
+  <?php else: ?>
+    <div class="empty-state compact">
+      <span class="empty-icon"><?= ui_icon('report') ?></span>
+      <b>ยังไม่มีรายงานสำหรับปีนี้</b>
+      <p>เริ่มสร้างรายงานเพื่อบันทึกข้อมูลการสอน การนิเทศ และผลการใช้หลักสูตร</p>
+    </div>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($showQueue): ?>
+<!-- รออนุมัติ -->
+<section class="card d2-section" id="queue" aria-label="รออนุมัติ">
+  <div class="card-head">
+    <h2>รออนุมัติ <span class="count-pill"><?= count($queue) ?></span></h2>
+  </div>
+  <?php if (!$queue): ?>
+    <div class="empty-state compact">
+      <b>ไม่มีรายงานที่รออนุมัติ</b>
+      <p>เมื่อครูส่งรายงาน รายการจะปรากฏที่นี่</p>
+    </div>
+  <?php else: ?>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>ครู</th><th>กลุ่มสาระ</th><th>ส่งเมื่อ</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($queue as $row): ?>
+        <tr>
+          <td><?= h(teacher_name($row)) ?></td>
+          <td><?= h($row['dept_name']) ?></td>
+          <td class="muted"><?= h(date_th($row['submitted_at'])) ?></td>
+          <td><div class="row-actions"><a class="btn btn-sm" href="review.php?id=<?= h(rawurlencode((string)$row['report_id'])) ?>"><?= ui_icon('eye') ?>ตรวจ</a></div></td>
+        </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  <?php endif; ?>
+</section>
+<?php endif; ?>
 
 <?php if ($canSeeSchool): ?>
 <!-- 1. ภาพรวมทั้งโรงเรียน -->
@@ -227,41 +297,6 @@ page_head('หน้าหลัก', $user);
       <span class="d2-kpi__sub">คิดเป็น <?= h(num($approvePct)) ?>%</span>
     </div>
   </div>
-</section>
-<?php endif; ?>
-
-<?php if (!$isAdmin && $myId): ?>
-<!-- 2. รายงานของฉัน -->
-<section class="card d2-section" aria-label="รายงานของฉัน">
-  <div class="card-head">
-    <h2>รายงานของฉัน</h2>
-    <?= $current ? badge($current['status']) : '' ?>
-  </div>
-  <?php if ($current): ?>
-    <div class="report-meta">
-      <div class="meta-item">
-        <span class="meta-label">ปีการศึกษา</span>
-        <b><?= (int)$current['academic_year'] ?></b>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">ส่งรายงานเมื่อ</span>
-        <b><?= $current['submitted_at'] ? h(date_th($current['submitted_at'])) : 'ยังไม่ส่ง' ?></b>
-      </div>
-      <div class="meta-item">
-        <span class="meta-label">อนุมัติเมื่อ</span>
-        <b><?= $current['approved_at'] ? h(date_th($current['approved_at'])) : '-' ?></b>
-      </div>
-    </div>
-    <?php if ($current['status'] === 'REVISION' && $current['revision_note']): ?>
-      <div class="flash flash-err" style="margin:1rem 0 0">ส่งคืน <?= h($current['revision_note']) ?></div>
-    <?php endif; ?>
-  <?php else: ?>
-    <div class="empty-state compact">
-      <span class="empty-icon"><?= ui_icon('report') ?></span>
-      <b>ยังไม่มีรายงานสำหรับปีนี้</b>
-      <p>เริ่มสร้างรายงานเพื่อบันทึกข้อมูลการสอน การนิเทศ และผลการใช้หลักสูตร</p>
-    </div>
-  <?php endif; ?>
 </section>
 <?php endif; ?>
 
@@ -331,38 +366,7 @@ page_head('หน้าหลัก', $user);
 </section>
 <?php endif; ?>
 
-<?php if (!$isAdmin && $isManager): ?>
-<!-- รออนุมัติ -->
-<section class="card d2-section" id="queue" aria-label="รออนุมัติ">
-  <div class="card-head">
-    <h2>รออนุมัติ <span class="count-pill"><?= count($queue) ?></span></h2>
-  </div>
-  <?php if (!$queue): ?>
-    <div class="empty-state compact">
-      <b>ไม่มีรายงานที่รออนุมัติ</b>
-      <p>เมื่อครูส่งรายงาน รายการจะปรากฏที่นี่</p>
-    </div>
-  <?php else: ?>
-    <div class="table-scroll">
-      <table>
-        <thead><tr><th>ครู</th><th>กลุ่มสาระ</th><th>ส่งเมื่อ</th><th></th></tr></thead>
-        <tbody>
-        <?php foreach ($queue as $row): ?>
-        <tr>
-          <td><?= h(teacher_name($row)) ?></td>
-          <td><?= h($row['dept_name']) ?></td>
-          <td class="muted"><?= h(date_th($row['submitted_at'])) ?></td>
-          <td><div class="row-actions"><a class="btn btn-sm" href="review.php?id=<?= h(rawurlencode((string)$row['report_id'])) ?>"><?= ui_icon('eye') ?>ตรวจ</a></div></td>
-        </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  <?php endif; ?>
-</section>
-<?php endif; ?>
-
-<?php if (!$isAdmin && $myId): ?>
+<?php if ($showOwnWork): ?>
 <!-- รายงานย้อนหลัง -->
 <section class="card d2-section" aria-label="รายงานย้อนหลัง">
   <div class="card-head">

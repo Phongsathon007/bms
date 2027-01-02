@@ -111,7 +111,7 @@ if (!in_array($yearBe, $years, true)) {
     $yearBe = active_year();
 }
 
-$depts = all('SELECT dept_id, dept_name, dept_head_id FROM TBDepartment ORDER BY dept_name, dept_id');
+$depts = all('SELECT dept_id, dept_name, dept_head_id FROM TBDepartment ORDER BY dept_id');
 $deptMap = [];
 foreach ($depts as $d) {
     $deptMap[(string)$d['dept_id']] = $d;
