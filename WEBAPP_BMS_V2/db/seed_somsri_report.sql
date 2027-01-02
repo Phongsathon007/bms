@@ -7,16 +7,16 @@
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE benjama;
 
--- หา report ของคุณสมศรีปี 2569 (ถ้ายังไม่มี ให้สร้างฉบับร่างให้)
+-- หา report ภาคเรียนที่ 1 ของคุณสมศรีปี 2569 (ถ้ายังไม่มี ให้สร้างฉบับร่างให้)
 SET @rid := (
   SELECT report_id
     FROM TBReport
-   WHERE teacher_id = 'teacher001' AND academic_year = 2569
+   WHERE teacher_id = 'teacher001' AND academic_year = 2569 AND semester = 1
    ORDER BY CHAR_LENGTH(report_id) DESC, report_id DESC
    LIMIT 1
 );
-INSERT INTO TBReport (report_id, teacher_id, academic_year, status)
-SELECT 'R2569-001', 'teacher001', 2569, 'DRAFT'
+INSERT INTO TBReport (report_id, teacher_id, academic_year, semester, status)
+SELECT 'R2569-001', 'teacher001', 2569, 1, 'DRAFT'
 WHERE @rid IS NULL;
 SET @rid := COALESCE(@rid, 'R2569-001');
 
@@ -41,16 +41,15 @@ ON DUPLICATE KEY UPDATE
 -- ---------------------------------------------------------------------
 -- รายวิชาที่สอน (TBTeaching)
 -- ---------------------------------------------------------------------
-INSERT INTO TBTeaching (report_id, subject_id, semester, class_level, room_times, period_times) VALUES
-(@rid, (SELECT subject_id FROM TBSubject WHERE subject_id = 'ค 21101'), 1, 'ม.1', 3, 5),
-(@rid, (SELECT subject_id FROM TBSubject WHERE subject_id = 'ค 21101'), 2, 'ม.2', 3, 5);
+INSERT INTO TBTeaching (report_id, subject_id, class_level, room_times, period_times) VALUES
+(@rid, (SELECT subject_id FROM TBSubject WHERE subject_id = 'ค 21101'), 'ม.1', 3, 3),
+(@rid, (SELECT subject_id FROM TBSubject WHERE subject_id = 'ค 21101'), 'ม.2', 3, 3);
 
 -- ---------------------------------------------------------------------
--- กิจกรรมตามหลักสูตร (TBActivity)
+-- กิจกรรมตามหลักสูตร (TBActivity) - 1 รายงาน : 1 แถว
 -- ---------------------------------------------------------------------
-INSERT INTO TBActivity (report_id, semester, activity_1, activity_2, activity_3) VALUES
-(@rid, 1, 10, 8, 2),
-(@rid, 2, 9, 7, 2)
+INSERT INTO TBActivity (report_id, activity_1, activity_2, activity_3) VALUES
+(@rid, 10, 8, 2)
 ON DUPLICATE KEY UPDATE
   activity_1 = VALUES(activity_1),
   activity_2 = VALUES(activity_2), activity_3 = VALUES(activity_3);

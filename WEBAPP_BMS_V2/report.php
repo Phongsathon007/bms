@@ -2,7 +2,7 @@
 require_once __DIR__ . '/inc/layout.php';
 
 // รุ่นของไฟล์นี้ - แสดงบนหน้าจอเพื่อตรวจว่าเบราว์เซอร์ใช้ไฟล์ใหม่แล้ว
-define('REPORT_BUILD', '2026-12-31.4');
+define('REPORT_BUILD', '2027-01-02.1');
 
 $user = require_login();
 $id = trim((string) ($_GET['id'] ?? ''));
@@ -27,6 +27,10 @@ $editable = $own && ($r['status'] === 'REVISION' || ($r['status'] === 'DRAFT' &&
 $isMgr = is_manager($user);
 if (!can_access_report($user, $r)) {
   error_report_denied($user);
+}
+$reportSem = (int) ($r['semester'] ?? 1);
+if (!in_array($reportSem, [1, 2], true)) {
+  $reportSem = 1;
 }
 
 $tab = $_GET['tab'] ?? '1';
@@ -182,43 +186,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       );
     }
 
-    // กิจกรรมตามหลักสูตร (1 รายงาน : 1 แถวต่อภาคเรียน)
+    // กิจกรรมตามหลักสูตร (1 รายงาน : 1 แถว)
     if (isset($_POST['act']) && is_array($_POST['act'])) {
-      foreach ($_POST['act'] as $semKey => $a) {
-        $semester = (int) $semKey;
-        if (!in_array($semester, [1, 2], true) || !is_array($a)) {
-          continue;
-        }
-        $a1 = max(0, (int) ($a['activity_1'] ?? 0));
-        $a2 = max(0, (int) ($a['activity_2'] ?? 0));
-        $a3 = max(0, (int) ($a['activity_3'] ?? 0));
-        q(
-          'INSERT INTO TBActivity (report_id, semester, activity_1, activity_2, activity_3)
-                   VALUES (?, ?, ?, ?, ?)
-                   ON DUPLICATE KEY UPDATE activity_1 = VALUES(activity_1),
-                                           activity_2 = VALUES(activity_2), activity_3 = VALUES(activity_3)',
-          [$id, $semester, $a1, $a2, $a3]
-        );
-      }
+      $a = $_POST['act'];
+      $a1 = max(0, (int) ($a['activity_1'] ?? 0));
+      $a2 = max(0, (int) ($a['activity_2'] ?? 0));
+      $a3 = max(0, (int) ($a['activity_3'] ?? 0));
+      q(
+        'INSERT INTO TBActivity (report_id, activity_1, activity_2, activity_3)
+                 VALUES (?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE activity_1 = VALUES(activity_1),
+                                         activity_2 = VALUES(activity_2), activity_3 = VALUES(activity_3)',
+        [$id, $a1, $a2, $a3]
+      );
     }
 
     // 1.1 รายการสอนแบบตารางใหม่ (teach2: สร้าง/อัปเดต TBSubject + TBTeaching ในครั้งเดียว)
     $levels = class_levels();
     $defaultTypeId = scalar('SELECT subject_type_id FROM TBSubjectType ORDER BY subject_type_id LIMIT 1');
     $teacherDeptId = $r['dept_id'] ?? scalar('SELECT dept_id FROM TBDepartment ORDER BY dept_id LIMIT 1');
-    foreach (($_POST['teach2'] ?? []) as $row) {
-      if (!is_array($row)) {
+    $teach2Rows = is_array($_POST['teach2'] ?? null) ? $_POST['teach2'] : [];
+
+    // ลบแถวที่สั่งลบก่อน เพื่อไม่ให้ชนกับ UNIQUE KEY (report_id, subject_id, class_level) หากเพิ่มวิชาเดิมซ้ำ
+    foreach ($teach2Rows as $row) {
+      if (!is_array($row) || empty($row['del'])) {
+        continue;
+      }
+      $tid = trim((string) ($row['tid'] ?? ''));
+      if (ctype_digit($tid)) {
+        q('DELETE FROM TBTeaching WHERE teaching_id = ? AND report_id = ?', [(int) $tid, $id]);
+      }
+    }
+
+    $seenTeachKeys = [];
+    foreach ($teach2Rows as $row) {
+      if (!is_array($row) || !empty($row['del'])) {
         continue;
       }
       $tid = trim((string) ($row['tid'] ?? ''));
       $isExisting = ctype_digit($tid);
-
-      if (!empty($row['del'])) {
-        if ($isExisting) {
-          q('DELETE FROM TBTeaching WHERE teaching_id = ? AND report_id = ?', [(int) $tid, $id]);
-        }
-        continue;
-      }
 
       $code = trim((string) ($row['code'] ?? ''));
       $name = trim((string) ($row['name'] ?? ''));
@@ -229,10 +235,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       $planTimes = max(0, (int) ($row['plan_times'] ?? 0));
       $totalHours = max(0, (int) ($row['total_hours'] ?? 0));
       $rooms = max(0, (int) ($row['room_times'] ?? 0));
-      $semester = (int) ($row['semester'] ?? 1);
-      if (!in_array($semester, [1, 2], true)) {
-        $semester = 1;
-      }
 
       if (
         $code === '' || $name === '' || $credits <= 0 || $rooms <= 0
@@ -241,6 +243,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $skipped++;
         continue;
       }
+
+      $dupKey = mb_strtolower($code, 'UTF-8') . '|' . $classLevel;
+      if (isset($seenTeachKeys[$dupKey])) {
+        throw new RuntimeException('มีรายวิชาซ้ำในระดับชั้นเดียวกันในรายงานนี้ (' . $code . ' ชั้น ' . $classLevel . ') กรุณารวมจำนวนห้องไว้ในแถวเดียว');
+      }
+      $seenTeachKeys[$dupKey] = true;
 
       q(
         'INSERT INTO TBSubject (subject_id, subject_name, subject_type_id, dept_id, unit_times, plan_times, total_hours, credits)
@@ -260,62 +268,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       if ($isExisting) {
         q(
           'UPDATE TBTeaching
-                      SET subject_id = ?, semester = ?, class_level = ?, room_times = ?, period_times = ?
+                      SET subject_id = ?, class_level = ?, room_times = ?, period_times = ?
                     WHERE teaching_id = ? AND report_id = ?',
-          [$code, $semester, $classLevel, $rooms, $periodsPerRoom, (int) $tid, $id]
+          [$code, $classLevel, $rooms, $periodsPerRoom, (int) $tid, $id]
         );
       } else {
         q(
           'INSERT INTO TBTeaching
-                      (report_id, subject_id, semester, class_level, room_times, period_times)
-                   VALUES (?, ?, ?, ?, ?, ?)',
-          [$id, $code, $semester, $classLevel, $rooms, $periodsPerRoom]
-        );
-      }
-    }
-
-    // 1.1 รายการสอน (TBTeaching - รูปแบบเดิม)
-    foreach (($_POST['teach'] ?? []) as $row) {
-      if (!is_array($row)) {
-        continue;
-      }
-      $tid = trim((string) ($row['tid'] ?? ''));
-      $isExisting = ctype_digit($tid);
-
-      if (!empty($row['del'])) {
-        if ($isExisting) {
-          q('DELETE FROM TBTeaching WHERE teaching_id = ? AND report_id = ?', [(int) $tid, $id]);
-        }
-        continue;
-      }
-
-      $subjectId = ref_id('TBSubject', 'subject_id', $row['subject_id'] ?? '');
-      $semester = (int) ($row['semester'] ?? 0);
-      $classLevel = trim((string) ($row['class_level'] ?? ''));
-      $rooms = (int) ($row['room_times'] ?? 0);
-      $periods = (int) ($row['period_times'] ?? 0);
-
-      if (
-        $subjectId === null || !in_array($semester, [1, 2], true)
-        || !array_key_exists($classLevel, $levels) || $rooms <= 0 || $periods <= 0
-      ) {
-        $skipped++;
-        continue;
-      }
-
-      if ($isExisting) {
-        q(
-          'UPDATE TBTeaching
-                      SET subject_id = ?, semester = ?, class_level = ?, room_times = ?, period_times = ?
-                    WHERE teaching_id = ? AND report_id = ?',
-          [$subjectId, $semester, $classLevel, $rooms, $periods, (int) $tid, $id]
-        );
-      } else {
-        q(
-          'INSERT INTO TBTeaching
-                      (report_id, subject_id, semester, class_level, room_times, period_times)
-                   VALUES (?, ?, ?, ?, ?, ?)',
-          [$id, $subjectId, $semester, $classLevel, $rooms, $periods]
+                      (report_id, subject_id, class_level, room_times, period_times)
+                   VALUES (?, ?, ?, ?, ?)',
+          [$id, $code, $classLevel, $rooms, $periodsPerRoom]
         );
       }
     }
@@ -341,16 +303,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
       }
       q("UPDATE TBReport SET status = 'PENDING', submitted_at = NOW() WHERE report_id = ?", [$id]);
-      flash('ส่งรายงานให้ประธานตรวจแล้ว');
+      flash('ส่งรายงานให้' . report_approver_label($r) . 'ตรวจแล้ว');
       redirect('dashboard.php');
     }
 
     flash($skipped > 0
-      ? "บันทึกแล้ว แต่มี $skipped แถวที่ข้อมูลไม่ครบ (ขาดวิชา/ภาคเรียน/ระดับชั้น/จำนวนห้อง/คาบ) จึงยังไม่ถูกบันทึก"
+      ? "บันทึกแล้ว แต่มี $skipped แถวที่ข้อมูลไม่ครบ (ขาดวิชา/ระดับชั้น/จำนวนห้อง/คาบ) จึงยังไม่ถูกบันทึก"
       : 'บันทึกแล้ว');
   } catch (Throwable $e) {
-    db()->rollBack();
-    flash('บันทึกไม่สำเร็จ ' . $e->getMessage(), 'err');
+    if (db()->inTransaction()) {
+      db()->rollBack();
+    }
+    $errMsg = $e->getMessage();
+    if ($e instanceof PDOException && (str_contains($errMsg, 'uq_teaching') || str_contains($errMsg, '1062'))) {
+      flash('มีรายวิชาซ้ำในระดับชั้นเดียวกันในรายงานนี้ กรุณารวมจำนวนห้องไว้ในแถวเดียว', 'err');
+    } else {
+      flash('บันทึกไม่สำเร็จ ' . $errMsg, 'err');
+    }
   }
   redirect('report.php?id=' . rawurlencode($id) . '&tab=' . $tab);
 }
@@ -389,13 +358,10 @@ $teachings = all(
        JOIN TBSubject s            ON s.subject_id = tt.subject_id
        LEFT JOIN TBSubjectType st  ON st.subject_type_id = s.subject_type_id
       WHERE tt.report_id = ?
-      ORDER BY tt.semester, tt.teaching_id, s.subject_id',
+      ORDER BY tt.teaching_id, s.subject_id',
   [$id]
 );
-$activities = [];
-foreach (all('SELECT * FROM TBActivity WHERE report_id = ?', [$id]) as $ar) {
-  $activities[(int) $ar['semester']] = $ar;
-}
+$activities = one('SELECT * FROM TBActivity WHERE report_id = ?', [$id]) ?? [];
 $sup = one('SELECT * FROM TBSupervision WHERE report_id = ? ORDER BY supervision_id LIMIT 1', [$id]);
 $seminar = one('SELECT * FROM TBSeminar WHERE report_id = ?', [$id]);
 $refl = one('SELECT * FROM TBReflection WHERE report_id = ?', [$id]) ?? [];
@@ -409,7 +375,7 @@ page_head('รายงานของ ' . teacher_name($r), $user);
 ?>
 <div class="page-head">
   <div class="page-head-copy">
-    <span class="eyebrow">รายงานการใช้หลักสูตร · ปีการศึกษา <?= (int) $r['academic_year'] ?></span>
+    <span class="eyebrow">รายงานการใช้หลักสูตร · ภาคเรียนที่ <?= $reportSem ?>/ปีการศึกษา <?= (int) $r['academic_year'] ?></span>
     <h1>รายงานของ <?= h(teacher_name($r)) ?></h1>
     <div class="page-meta">
       <?= badge($r['status']) ?>
@@ -439,12 +405,14 @@ page_head('รายงานของ ' . teacher_name($r), $user);
 </div>
 
 <?php if (!$editable): ?>
-  <div class="flash flash-err no-print">
+  <div class="flash <?= ($own && $r['status'] === 'APPROVED') ? 'flash-ok' : 'flash-err' ?> no-print">
     <?php if ($own && $roundLocked): ?>
       ไม่สามารถแก้ไขหรือส่งรายงานปีการศึกษา <?= (int) $r['academic_year'] ?> ได้ (<?= h($roundSt['reason']) ?>) - คุณยังเปิดดูและพิมพ์ PDF ได้ตามปกติ
+    <?php elseif ($own && $r['status'] === 'APPROVED'): ?>
+      รายงานนี้ได้รับการอนุมัติแล้ว เปิดดูและพิมพ์ PDF ได้อย่างเดียว (ไม่สามารถแก้ไขข้อมูลได้)
     <?php else: ?>
       <?= $own ? 'รายงานนี้แก้ไขไม่ได้ เพราะ' : 'คุณเปิดดูในฐานะผู้ตรวจ รายงานนี้' ?>
-      สถานะ "<?= h(status_label($r['status'])) ?>"<?= $own ? ' - ถ้าต้องแก้ไข ให้ประธานกลุ่มสาระส่งคืนก่อน' : '' ?>
+      สถานะ "<?= h(status_label($r['status'])) ?>"<?= $own ? ' - ถ้าต้องแก้ไข ให้' . h(report_approver_label($r)) . 'ส่งคืนก่อน' : '' ?>
     <?php endif; ?>
   </div>
 <?php endif; ?>
@@ -506,29 +474,17 @@ $reportSections = [
           $lbl = (string) ($levels[$lv] ?? $lv);
           return (string) preg_replace('/^มัธยมศึกษาปีที่\s*/u', 'ม.', $lbl);
         };
-        $teachBySem = [1 => [], 2 => []];
-        foreach ($teachings as $t) {
-          $sKey = ((int) ($t['semester'] ?? 1) === 2) ? 2 : 1;
-          $teachBySem[$sKey][] = $t;
-        }
         ?>
 
         <div class="p2-topbar">
-          <h2 style="margin:0">ส่วนที่ 2 ข้อมูลรายงานการสอนตามหลักสูตรสถานศึกษา</h2>
-          <div class="p2-sem-tabs no-print" role="tablist" aria-label="เลือกภาคเรียน">
-        <?php foreach ([1, 2] as $sem): ?>
-          <button type="button" class="p2-sem-tab<?= $sem === 1 ? ' is-active' : '' ?>" role="tab"
-            aria-selected="<?= $sem === 1 ? 'true' : 'false' ?>" data-sem-tab="<?= $sem ?>">
-            ภาคเรียนที่ <?= $sem ?>
-          </button>
-        <?php endforeach; ?>
-          </div>
+          <h2 style="margin:0">ส่วนที่ 2 ข้อมูลรายงานการสอนตามหลักสูตรสถานศึกษา · ภาคเรียนที่ <?= $reportSem ?></h2>
         </div>
 
         <div id="p2Root">
-        <?php foreach ([1, 2] as $sem):
-          $semRows = $teachBySem[$sem];
-          $actS = $activities[$sem] ?? [];
+        <?php
+          $sem = $reportSem;
+          $semRows = $teachings;
+          $actS = $activities;
           $actSum = (int) ($actS['activity_1'] ?? 0) + (int) ($actS['activity_2'] ?? 0) + (int) ($actS['activity_3'] ?? 0);
           $sumCredits = 0.0;
           $sumUnits = 0;
@@ -545,7 +501,7 @@ $reportSections = [
             $sumPeriods += (float) $t['credits'] * 2 * (int) $t['room_times'];
           }
           ?>
-          <div class="part-stack p2-sem-panel" data-sem-panel="<?= $sem ?>" <?= $sem === 2 ? ' hidden' : '' ?>>
+          <div class="part-stack p2-sem-panel" data-sem-panel="<?= $sem ?>">
             <!-- ตอนที่ 1 -->
             <section class="part-card part-card--green" aria-labelledby="p2-part1-s<?= $sem ?>">
               <div class="part-head p2-head">
@@ -595,7 +551,6 @@ $reportSections = [
             <tr data-row-key="<?= h($k) ?>">
               <td>
                 <input type="hidden" name="teach2[<?= h($k) ?>][tid]" value="<?= h($k) ?>">
-                <input type="hidden" name="teach2[<?= h($k) ?>][semester]" value="<?= $sem ?>">
                 <input type="hidden" name="teach2[<?= h($k) ?>][del]" value="0" data-p2="del">
                 <input type="text" name="teach2[<?= h($k) ?>][code]" value="<?= h($row['subject_id']) ?>"
                   placeholder="เช่น ค21101" maxlength="20" data-p2="code" <?= $editable ? '' : 'disabled' ?>>
@@ -742,27 +697,27 @@ $reportSections = [
 
                 <div class="p2-act-fields">
                   <div class="field">
-                    <label class="f" for="act-<?= $sem ?>-1">กิจกรรมพัฒนาผู้เรียน (แนะแนว/ลูกเสือ-เนตรนารี/ชุมนุม) <span
+                    <label class="f" for="act-1">กิจกรรมพัฒนาผู้เรียน (แนะแนว/ลูกเสือ-เนตรนารี/ชุมนุม) <span
                       class="req">*</span></label>
                     <div class="unit-field unit-field--green">
-                      <input id="act-<?= $sem ?>-1" type="number" min="0" step="1" name="act[<?= $sem ?>][activity_1]"
+                      <input id="act-1" type="number" min="0" step="1" name="act[activity_1]"
                         value="<?= (int) ($actS['activity_1'] ?? 0) ?>" data-p2-act <?= $editable ? '' : 'disabled' ?>>
                       <span class="unit-addon">คาบ/สัปดาห์</span>
                     </div>
                   </div>
                   <div class="field">
-                    <label class="f" for="act-<?= $sem ?>-3">กิจกรรมลูกเสืออาสา <span class="req">*</span></label>
+                    <label class="f" for="act-3">กิจกรรมลูกเสืออาสา <span class="req">*</span></label>
                     <div class="unit-field unit-field--green">
-                      <input id="act-<?= $sem ?>-3" type="number" min="0" step="1" name="act[<?= $sem ?>][activity_3]"
+                      <input id="act-3" type="number" min="0" step="1" name="act[activity_3]"
                         value="<?= (int) ($actS['activity_3'] ?? 0) ?>" data-p2-act <?= $editable ? '' : 'disabled' ?>>
                       <span class="unit-addon">คาบ/สัปดาห์</span>
                     </div>
                   </div>
                   <div class="field">
-                    <label class="f" for="act-<?= $sem ?>-2">กิจกรรมลดเวลาเรียน - เพิ่มเวลารู้ <span
+                    <label class="f" for="act-2">กิจกรรมลดเวลาเรียน - เพิ่มเวลารู้ <span
                       class="req">*</span></label>
                     <div class="unit-field unit-field--green">
-                      <input id="act-<?= $sem ?>-2" type="number" min="0" step="1" name="act[<?= $sem ?>][activity_2]"
+                      <input id="act-2" type="number" min="0" step="1" name="act[activity_2]"
                         value="<?= (int) ($actS['activity_2'] ?? 0) ?>" data-p2-act <?= $editable ? '' : 'disabled' ?>>
                       <span class="unit-addon">คาบ/สัปดาห์</span>
                     </div>
@@ -810,14 +765,12 @@ $reportSections = [
               </div>
             </section>
           </div>
-        <?php endforeach; ?>
         </div>
 
         <?php if ($editable): ?>
           <template id="tpl-p2-row1">
             <tr data-row-key="__K__">
               <td>
-                <input type="hidden" name="teach2[__K__][semester]" value="__SEM__">
                 <input type="hidden" name="teach2[__K__][del]" value="0" data-p2="del">
                 <input type="text" name="teach2[__K__][code]" placeholder="เช่น ค21101" maxlength="20" data-p2="code">
               </td>
@@ -959,8 +912,8 @@ $reportSections = [
 
       <?php if ($tab === '1'): ?>
         <?php
-        $hireYearTh = !empty($r['hire_date']) ? ((int) date('Y', strtotime($r['hire_date'])) + 543) : null;
-        $expValue = experience_from($r['hire_date']);
+        $hireYearTh = hire_year_be($r['hire_date'] ?? null);
+        $expValue = experience_from_year($r['academic_year'] ?? null, $r['hire_date'] ?? null);
         $eduTF = ((int) ($r['eduTF'] ?? 1) === 1) ? 'ตรง' : 'ไม่ตรง';
         ?>
         <h2>ส่วนที่ 1 ข้อมูลครูผู้สอน และการพัฒนาตนเอง</h2>
@@ -972,7 +925,7 @@ $reportSections = [
                 <span class="part-tag">ตอนที่ 1</span>
                 <h3 class="part-title" id="part-teacher-title">ข้อมูลครูผู้สอน</h3>
               </div>
-        <?php if ($own): ?>
+        <?php if ($editable): ?>
           <a class="btn btn-line btn-sm no-print" href="profile.php">แก้ไขที่ข้อมูลส่วนตัว</a>
         <?php endif; ?>
             </div>
@@ -999,8 +952,8 @@ $reportSections = [
               </div>
               <div class="ro-info-item">
                 <dt>ประสบการณ์สอน</dt>
-                <dd class="ro-info-val--exp" title="คำนวณจากวันบรรจุ <?= h((string) ($r['hire_date'] ?? '')) ?>">
-        <?= $expValue !== null ? h(num($expValue)) . ' ปี' : '-' ?></dd>
+                <dd class="ro-info-val--exp" title="คำนวณจากปีการศึกษา <?= (int) $r['academic_year'] ?> ลบปี พ.ศ. ที่บรรจุ">
+        <?= $expValue !== null ? (int) $expValue . ' ปี' : '-' ?></dd>
               </div>
               <div class="ro-info-item">
                 <dt>การปฏิบัติการสอนเทียบกับวิชาเอก</dt>
@@ -1135,9 +1088,11 @@ $reportSections = [
     <div class="form-actions no-print">
       <button class="btn btn-line" type="submit"
         onclick="document.getElementById('actionField').value='save'">บันทึกฉบับร่าง</button>
+      <?php if ($tab === '6'): ?>
       <button class="btn" type="submit" onclick="document.getElementById('actionField').value='submit'">
     <?= ui_icon('check') ?>บันทึกและส่งรายงาน
       </button>
+      <?php endif; ?>
     </div>
   <?php endif; ?>
 </form>
@@ -1444,7 +1399,7 @@ $reportSections = [
         pendingDel = null;
         pendingSubmit = true;
         openConfirm('ยืนยันการส่งรายงาน', true, 'ส่งรายงาน',
-          'ส่งรายงานให้ประธานกลุ่มสาระตรวจ? หลังส่งจะแก้ไขไม่ได้จนกว่าจะถูกส่งคืน');
+          <?= json_encode('ส่งรายงานให้' . report_approver_label($r) . 'ตรวจ? หลังส่งจะแก้ไขไม่ได้จนกว่าจะถูกส่งคืน', JSON_UNESCAPED_UNICODE) ?>);
       });
     }
 
@@ -1578,21 +1533,6 @@ $reportSections = [
     if (p2Root) {
       var p2Seq = 0;
 
-      // สลับแท็บภาคเรียนที่ 1 / 2
-      document.querySelectorAll('[data-sem-tab]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var sem = btn.getAttribute('data-sem-tab');
-          document.querySelectorAll('[data-sem-tab]').forEach(function (b) {
-            var on = b.getAttribute('data-sem-tab') === sem;
-            b.classList.toggle('is-active', on);
-            b.setAttribute('aria-selected', on ? 'true' : 'false');
-          });
-          p2Root.querySelectorAll('[data-sem-panel]').forEach(function (panel) {
-            panel.hidden = panel.getAttribute('data-sem-panel') !== sem;
-          });
-        });
-      });
-
       function initSemPanel(panel) {
         var sem = panel.getAttribute('data-sem-panel');
         var body1 = panel.querySelector('[data-p2-body1]');
@@ -1711,7 +1651,7 @@ $reportSections = [
             if (!tpl1 || !tpl2) return;
             var k = 'n' + sem + '_' + (++p2Seq) + '_' + Date.now();
             var d1 = document.createElement('tbody');
-            d1.innerHTML = tpl1.innerHTML.replace(/__K__/g, k).replace(/__SEM__/g, sem);
+            d1.innerHTML = tpl1.innerHTML.replace(/__K__/g, k);
             var tr1 = d1.firstElementChild;
             var d2 = document.createElement('tbody');
             d2.innerHTML = tpl2.innerHTML.replace(/__K__/g, k);

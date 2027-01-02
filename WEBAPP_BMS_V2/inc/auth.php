@@ -75,9 +75,88 @@ function destroy_session(): void
     session_destroy();
 }
 
+/** ครูคนนี้เป็นประธานกลุ่มสาระการเรียนรู้ / หัวหน้ากลุ่มงาน ตามข้อมูล TBDepartment หรือไม่ */
+function teacher_is_dept_head(string $teacherId): bool
+{
+    static $cache = [];
+    $teacherId = trim($teacherId);
+    if ($teacherId === '') {
+        return false;
+    }
+    if (!array_key_exists($teacherId, $cache)) {
+        $cache[$teacherId] = (int)scalar(
+            'SELECT COUNT(*) FROM TBDepartment WHERE dept_head_id = ?',
+            [$teacherId]
+        ) > 0;
+    }
+    return $cache[$teacherId];
+}
+
+/** ครูคนนี้เป็นเจ้าหน้าที่งานหลักสูตร (CURRICULUM_OFFICER) ตามข้อมูล TBUsers หรือไม่ */
+function teacher_is_curriculum_officer(string $teacherId): bool
+{
+    static $cache = [];
+    $teacherId = trim($teacherId);
+    if ($teacherId === '') {
+        return false;
+    }
+    if (!array_key_exists($teacherId, $cache)) {
+        $cache[$teacherId] = (int)scalar(
+            "SELECT COUNT(*) FROM TBUsers WHERE teacher_id = ? AND role = 'CURRICULUM_OFFICER'",
+            [$teacherId]
+        ) > 0;
+    }
+    return $cache[$teacherId];
+}
+
+/** ผู้ใช้คนนี้เป็นประธานกลุ่มสาระฯ (จากตำแหน่งใน TBDepartment) หรือไม่ */
+function is_dept_head(array $u): bool
+{
+    return teacher_is_dept_head((string)($u['teacher_id'] ?? ''));
+}
+
 function is_manager(array $u): bool
 {
-    return in_array($u['role'], ['DEPT_HEAD', 'CURRICULUM_OFFICER', 'DIRECTOR', 'ADMIN'], true);
+    return in_array($u['role'], ['DEPT_HEAD', 'CURRICULUM_OFFICER', 'DIRECTOR', 'ADMIN'], true)
+        || is_dept_head($u);
+}
+
+/**
+ * สิทธิ์อนุมัติ/ส่งคืนรายงาน (ต้องอยู่ในสถานะ PENDING):
+ * - รายงานของประธานกลุ่มสาระฯ / หัวหน้ากลุ่มงาน หรือเจ้าหน้าที่งานหลักสูตร -> เจ้าหน้าที่งานหลักสูตร (CURRICULUM_OFFICER) อนุมัติ (รวมถึงรายงานของตนเองได้)
+ * - รายงานของครูทั่วไป -> ประธานกลุ่มสาระฯ ของกลุ่มสาระที่ครูกำลังสอน (DEPT_HEAD ตามตำแหน่ง, ห้ามอนุมัติตัวเอง)
+ */
+function can_approve_report(array $user, array $report): bool
+{
+    if ((string)($report['status'] ?? '') !== 'PENDING') {
+        return false;
+    }
+    $reportTeacher = trim((string)($report['teacher_id'] ?? ''));
+    $myTeacher     = trim((string)($user['teacher_id'] ?? ''));
+    if ($reportTeacher === '' || $myTeacher === '') {
+        return false;
+    }
+
+    if (teacher_is_dept_head($reportTeacher) || teacher_is_curriculum_officer($reportTeacher)) {
+        return ($user['role'] ?? '') === 'CURRICULUM_OFFICER';
+    }
+
+    if ($myTeacher === $reportTeacher) {
+        return false;
+    }
+
+    if (!is_dept_head($user)) {
+        return false;
+    }
+    $reportDept = trim((string)($report['dept_id'] ?? ''));
+    if ($reportDept === '') {
+        $reportDept = (string)(scalar('SELECT dept_id FROM TBTeacher WHERE teacher_id = ?', [$reportTeacher]) ?? '');
+    }
+    if ($reportDept === '') {
+        return false;
+    }
+    $head = scalar('SELECT dept_head_id FROM TBDepartment WHERE dept_id = ?', [$reportDept]);
+    return trim((string)$head) === $myTeacher;
 }
 
 /**
@@ -95,7 +174,7 @@ function can_access_report(array $user, array $report): bool
     if (in_array($user['role'], ['ADMIN', 'CURRICULUM_OFFICER', 'DIRECTOR'], true)) {
         return true;
     }
-    if ($user['role'] === 'DEPT_HEAD') {
+    if ($user['role'] === 'DEPT_HEAD' || is_dept_head($user)) {
         return !empty($user['dept_id'])
             && trim((string)$user['dept_id']) === trim((string)($report['dept_id'] ?? ''));
     }

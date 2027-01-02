@@ -166,70 +166,68 @@ CREATE TABLE TBSubject (
 
 -- 6. TBReport - ข้อมูลรอบรายงานและสถานะ
 CREATE TABLE TBReport (
-    report_id       VARCHAR(30) NOT NULL COMMENT 'รหัสรายงานประจำปีการศึกษา เช่น R2569-001',
+    report_id       VARCHAR(30) NOT NULL COMMENT 'รหัสรายงานประจำภาคเรียน เช่น R2569-001',
     teacher_id      VARCHAR(20) NOT NULL COMMENT 'ครูเจ้าของรายงาน',
     academic_year   INT         NOT NULL COMMENT 'ปีการศึกษา (พ.ศ.) เช่น 2569',
+    semester        TINYINT     NOT NULL DEFAULT 1 COMMENT 'ภาคเรียนที่ 1 หรือ 2 (1 รายงาน : 1 ภาคเรียน)',
     status          ENUM('DRAFT','PENDING','REVISION','APPROVED') NOT NULL DEFAULT 'DRAFT'
                     COMMENT 'สถานะการส่งและอนุมัติ',
     submitted_at    DATETIME    NULL COMMENT 'วันเวลาที่ครูส่งรายงาน',
-    approved_by     VARCHAR(20) NULL COMMENT 'รหัสประธานกลุ่มสาระที่อนุมัติ',
+    approved_by     VARCHAR(20) NULL COMMENT 'รหัสผู้อนุมัติ (ประธานกลุ่มสาระฯ หรือเจ้าหน้าที่งานหลักสูตร)',
     approved_at     DATETIME    NULL COMMENT 'วันเวลาที่กดอนุมัติรายงาน',
-    revision_note   TEXT        NULL COMMENT 'รายละเอียดที่ประธานแจ้งให้แก้ไข',
+    revision_note   TEXT        NULL COMMENT 'รายละเอียดที่ผู้อนุมัติแจ้งให้แก้ไข',
     PRIMARY KEY (report_id),
-    -- ครู 1 คนมีรายงาน 1 ฉบับต่อ 1 ปีการศึกษา
-    UNIQUE KEY uq_report_teacher_year (teacher_id, academic_year),
+    -- ครู 1 คนมีรายงาน 1 ฉบับต่อ 1 ภาคเรียน (ปีการศึกษาละ 2 ฉบับ)
+    UNIQUE KEY uq_report_teacher_year_sem (teacher_id, academic_year, semester),
     KEY ix_report_status (status),
-    KEY ix_report_year (academic_year),
+    KEY ix_report_year (academic_year, semester),
     KEY ix_report_approved_by (approved_by),
     CONSTRAINT fk_report_teacher FOREIGN KEY (teacher_id) REFERENCES TBTeacher (teacher_id)
         ON DELETE RESTRICT,
     CONSTRAINT fk_report_approver FOREIGN KEY (approved_by) REFERENCES TBTeacher (teacher_id)
         ON DELETE RESTRICT,
     CONSTRAINT ck_report_academic_year CHECK (academic_year BETWEEN 2500 AND 2700),
+    CONSTRAINT ck_report_semester CHECK (semester IN (1, 2)),
     CONSTRAINT ck_report_approved_fields
         CHECK (status <> 'APPROVED' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
     CONSTRAINT ck_report_revision_note
         CHECK (status <> 'REVISION' OR TRIM(COALESCE(revision_note, '')) <> '')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='ข้อมูลรอบรายงานและสถานะ';
+  COMMENT='ข้อมูลรอบรายงานและสถานะ (รายงานรายภาคเรียน)';
 
 -- 7. TBTeaching - รายการสอนของครู
 CREATE TABLE TBTeaching (
     teaching_id   INT          NOT NULL AUTO_INCREMENT COMMENT 'รหัสรายการสอน',
-    report_id     VARCHAR(30)  NOT NULL COMMENT 'รหัสรายงาน',
+    report_id     VARCHAR(30)  NOT NULL COMMENT 'รหัสรายงาน (รายงานรายภาคเรียน)',
     subject_id    VARCHAR(20)  NOT NULL COMMENT 'รหัสวิชาที่สอน',
-    semester      TINYINT      NOT NULL COMMENT 'ภาคเรียน 1 หรือ 2',
     class_level   VARCHAR(20)  NOT NULL COMMENT 'ระดับชั้นที่สอน (ม.1 - ม.6)',
     room_times    INT          NOT NULL COMMENT 'จำนวนห้องที่สอน',
     period_times  INT          NOT NULL COMMENT 'จำนวนคาบสอนต่อสัปดาห์',
     PRIMARY KEY (teaching_id),
-    UNIQUE KEY uq_teaching (report_id, subject_id, semester, class_level),
+    UNIQUE KEY uq_teaching (report_id, subject_id, class_level),
     KEY ix_teaching_report (report_id),
     KEY ix_teaching_subject (subject_id),
     CONSTRAINT fk_teaching_report FOREIGN KEY (report_id) REFERENCES TBReport (report_id)
         ON DELETE CASCADE,
     CONSTRAINT fk_teaching_subject FOREIGN KEY (subject_id) REFERENCES TBSubject (subject_id)
         ON DELETE RESTRICT,
-    CONSTRAINT ck_teaching_semester CHECK (semester IN (1, 2)),
     CONSTRAINT ck_teaching_room_times CHECK (room_times > 0),
     CONSTRAINT ck_teaching_period_times CHECK (period_times > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='รายการสอนของครู';
+  COMMENT='รายการสอนของครู (รายภาคเรียน)';
 
 -- 8. TBActivity - รายการกิจกรรมตามหลักสูตร
 CREATE TABLE TBActivity (
-    report_id   VARCHAR(30) NOT NULL COMMENT 'รหัสรายงาน (1 รายงาน : 1 แถวต่อภาคเรียน)',
-    semester    TINYINT     NOT NULL DEFAULT 1 COMMENT 'ภาคเรียน 1 หรือ 2',
+    report_id   VARCHAR(30) NOT NULL COMMENT 'รหัสรายงาน (1 รายงาน : 1 แถว)',
     activity_1  INT         NOT NULL DEFAULT 0 COMMENT 'จำนวนครั้งกิจกรรมพัฒนาผู้เรียน (แนะแนว/ลูกเสือ/ชุมนุม)',
     activity_2  INT         NOT NULL DEFAULT 0 COMMENT 'จำนวนครั้งกิจกรรมลดเวลาเรียน - เพิ่มเวลารู้',
     activity_3  INT         NOT NULL DEFAULT 0 COMMENT 'จำนวนครั้งกิจกรรมลูกเสืออาสา',
-    PRIMARY KEY (report_id, semester),
+    PRIMARY KEY (report_id),
     CONSTRAINT fk_activity_report FOREIGN KEY (report_id) REFERENCES TBReport (report_id)
         ON DELETE CASCADE,
-    CONSTRAINT ck_activity_semester CHECK (semester IN (1, 2)),
     CONSTRAINT ck_activity_counts CHECK (activity_1 >= 0 AND activity_2 >= 0 AND activity_3 >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='รายการกิจกรรมตามหลักสูตร';
+  COMMENT='รายการกิจกรรมตามหลักสูตร (รายภาคเรียน)';
 
 -- 9. TBSupervision - ข้อมูลการนิเทศการสอน
 CREATE TABLE TBSupervision (

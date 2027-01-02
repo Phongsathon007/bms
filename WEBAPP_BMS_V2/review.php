@@ -18,12 +18,12 @@ $r = one(
 if (!$r) {
     error_report_not_found($id, $user);
 }
-if ($user['role'] === 'DEPT_HEAD' && !empty($user['dept_id'])
-    && (string)$user['dept_id'] !== (string)$r['dept_id']) {
+$canAllDepts = in_array($user['role'], ['ADMIN', 'CURRICULUM_OFFICER', 'DIRECTOR'], true);
+if (!$canAllDepts && (empty($user['dept_id']) || (string)$user['dept_id'] !== (string)$r['dept_id'])) {
     error_page(403, 'รายงานนี้ไม่ได้อยู่ในกลุ่มสาระของคุณ', 'คุณดูได้เฉพาะรายงานของครูในกลุ่มสาระการเรียนรู้ของคุณ', $user);
 }
 
-$canApprove = ($user['role'] === 'DEPT_HEAD' && $r['status'] === 'PENDING');
+$canApprove = can_approve_report($user, $r);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
@@ -32,12 +32,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('รายงานนี้ไม่ได้อยู่ในสถานะรออนุมัติ', 'err');
         redirect('review.php?id=' . rawurlencode($id));
     }
-    if ($user['role'] !== 'DEPT_HEAD') {
-        flash('เฉพาะประธานกลุ่มสาระการเรียนรู้เท่านั้นที่อนุมัติหรือส่งคืนรายงานได้', 'err');
-        redirect('review.php?id=' . rawurlencode($id));
-    }
-    if ($act === 'approve' && empty($user['teacher_id'])) {
-        flash('บัญชีนี้ไม่ผูกกับข้อมูลครู จึงไม่สามารถอนุมัติรายงานได้', 'err');
+    if (!can_approve_report($user, $r)) {
+        flash(empty($user['teacher_id'])
+            ? 'บัญชีนี้ไม่ผูกกับข้อมูลครู จึงไม่สามารถอนุมัติรายงานได้'
+            : 'เฉพาะ' . report_approver_label($r) . 'เท่านั้นที่อนุมัติหรือส่งคืนรายงานนี้ได้', 'err');
         redirect('review.php?id=' . rawurlencode($id));
     }
     try {
@@ -75,13 +73,10 @@ $teachings = all(
        JOIN TBSubject s           ON s.subject_id = tt.subject_id
        LEFT JOIN TBSubjectType st ON st.subject_type_id = s.subject_type_id
       WHERE tt.report_id = ?
-      ORDER BY tt.semester, s.subject_id, tt.class_level',
+      ORDER BY s.subject_id, tt.class_level, tt.teaching_id',
     [$id]
 );
-$activitiesBySem = [];
-foreach (all('SELECT * FROM TBActivity WHERE report_id = ? ORDER BY semester', [$id]) as $ar) {
-    $activitiesBySem[(int)$ar['semester']] = $ar;
-}
+$activity = one('SELECT * FROM TBActivity WHERE report_id = ?', [$id]) ?? [];
 $sup = one(
     'SELECT s.*, b.dept_name AS buddy_dept_name, c.dept_name AS coach_dept_name
        FROM TBSupervision s
@@ -99,13 +94,8 @@ $shortLevel = static function (string $lv) use ($levels): string {
     $lbl = (string)($levels[$lv] ?? $lv);
     return (string)preg_replace('/^มัธยมศึกษาปีที่\s*/u', 'ม.', $lbl);
 };
-$teachBySem = [1 => [], 2 => []];
-foreach ($teachings as $t) {
-    $sKey = ((int)($t['semester'] ?? 1) === 2) ? 2 : 1;
-    $teachBySem[$sKey][] = $t;
-}
-$hireYearTh = !empty($r['hire_date']) ? ((int)date('Y', strtotime($r['hire_date'])) + 543) : null;
-$expValue   = experience_from($r['hire_date']);
+$hireYearTh = hire_year_be($r['hire_date'] ?? null);
+$expValue   = experience_from_year($r['academic_year'] ?? null, $r['hire_date'] ?? null);
 $eduTFLabel = ((int)($r['eduTF'] ?? 1) === 1) ? 'ตรงกับวิชาเอกและความถนัด' : 'ไม่ตรงกับวิชาเอก';
 $isGuidance = is_guidance_dept($r['dept_id'] ?? '', $r['dept_name'] ?? '');
 
@@ -113,7 +103,7 @@ page_head('ตรวจรายงาน ' . teacher_name($r), $user);
 ?>
 <div class="page-head">
   <div class="page-head-copy">
-    <span class="eyebrow">ตรวจรายงาน · ปีการศึกษา <?= (int)$r['academic_year'] ?></span>
+    <span class="eyebrow">ตรวจรายงาน · ภาคเรียนที่ <?= (int)($r['semester'] ?? 1) ?>/ปีการศึกษา <?= (int)$r['academic_year'] ?></span>
     <h1><?= h(teacher_name($r)) ?></h1>
     <div class="page-meta">
       <?= badge($r['status']) ?>
@@ -165,7 +155,7 @@ page_head('ตรวจรายงาน ' . teacher_name($r), $user);
         </div>
         <div class="ro-info-item">
           <dt>ประสบการณ์สอน</dt>
-          <dd class="ro-info-val--exp"><?= $expValue !== null ? h(num($expValue)) . ' ปี' : '-' ?></dd>
+          <dd class="ro-info-val--exp"><?= $expValue !== null ? (int)$expValue . ' ปี' : '-' ?></dd>
         </div>
         <div class="ro-info-item">
           <dt>การปฏิบัติการสอนเทียบกับวิชาเอก</dt>
@@ -197,9 +187,10 @@ page_head('ตรวจรายงาน ' . teacher_name($r), $user);
 <div class="card rv-section">
   <h2 class="rv-sec-title">ส่วนที่ 2 ข้อมูลรายงานการสอนตามหลักสูตรสถานศึกษา</h2>
   <div class="rv-sem-stack">
-  <?php foreach ([1, 2] as $sem):
-    $semRows = $teachBySem[$sem];
-    $actS = $activitiesBySem[$sem] ?? [];
+  <?php
+    $sem = (int)($r['semester'] ?? 1);
+    $semRows = $teachings;
+    $actS = $activity;
     $act1 = (int)($actS['activity_1'] ?? 0);
     $act2 = (int)($actS['activity_2'] ?? 0);
     $act3 = (int)($actS['activity_3'] ?? 0);
@@ -393,7 +384,6 @@ page_head('ตรวจรายงาน ' . teacher_name($r), $user);
         </section>
       </div>
     </div>
-  <?php endforeach; ?>
   </div>
 </div>
 
@@ -507,7 +497,7 @@ page_head('ตรวจรายงาน ' . teacher_name($r), $user);
   </div>
 </div>
 <?php elseif ($r['status'] === 'PENDING'): ?>
-  <div class="flash no-print">คุณเปิดดูรายงานนี้ในฐานะผู้ดู - การอนุมัติหรือส่งคืนเป็นสิทธิ์ของประธานกลุ่มสาระการเรียนรู้</div>
+  <div class="flash flash-warn no-print">คุณเปิดดูรายงานนี้ในฐานะผู้ดู - การอนุมัติหรือส่งคืนเป็นสิทธิ์ของ<?= h(report_approver_label($r)) ?></div>
 <?php endif; ?>
 <?php if ($r['status'] === 'PENDING' && $canApprove): ?>
 <div id="confirmModal" class="confirm-modal" hidden>

@@ -141,8 +141,8 @@ function admin_col_labels(): array
         'password' => 'รหัสผ่าน (แฮช)',
         'subject_type_name' => 'ชื่อประเภทวิชา',
         'unit_times' => 'จำนวนหน่วยการเรียนรู้', 'plan_times' => 'จำนวนแผนการจัดการเรียนรู้',
-        'academic_year' => 'ปีการศึกษา (พ.ศ.)', 'revision_note' => 'รายละเอียดที่ประธานแจ้งให้แก้ไข',
-        'teaching_id' => 'รหัสรายการสอน', 'semester' => 'ภาคเรียน (1 หรือ 2)',
+        'academic_year' => 'ปีการศึกษา (พ.ศ.)', 'revision_note' => 'รายละเอียดที่ผู้อนุมัติแจ้งให้แก้ไข',
+        'teaching_id' => 'รหัสรายการสอน', 'semester' => 'ภาคเรียนที่ (1 หรือ 2)',
         'class_level' => 'ระดับชั้น (ม.1 - ม.6)', 'room_times' => 'จำนวนห้องที่สอน',
         'period_times' => 'จำนวนคาบสอนต่อสัปดาห์',
         'activity_1' => 'กิจกรรมพัฒนาผู้เรียน (ครั้ง)',
@@ -473,7 +473,9 @@ function admin_row_label(string $table, array $row, bool $withId = false): strin
             $idCol = 'subject_type_id';
             break;
         case 'TBReport':
-            $label = 'รายงาน ' . ($row['report_id'] ?? '?') . ' · ' . status_label((string)($row['status'] ?? ''));
+            $label = 'รายงาน ' . ($row['report_id'] ?? '?')
+                . (isset($row['semester']) ? ' · ภาคเรียนที่ ' . (int)$row['semester'] : '')
+                . ' · ' . status_label((string)($row['status'] ?? ''));
             $idCol = 'report_id';
             break;
         case 'TBTeaching':
@@ -485,7 +487,7 @@ function admin_row_label(string $table, array $row, bool $withId = false): strin
             $idCol = 'supervision_id';
             break;
         case 'TBActivity':
-            $label = 'กิจกรรม ' . ($row['report_id'] ?? '?') . ' ภาคเรียนที่ ' . ($row['semester'] ?? '?');
+            $label = 'กิจกรรม ' . ($row['report_id'] ?? '?');
             $idCol = 'report_id';
             break;
         case 'TBSeminar':
@@ -1511,6 +1513,12 @@ function admin_parse_backup(string $path): array
         } elseif (preg_match('/^CREATE TABLE `([A-Za-z0-9_]+)` \(/i', $stmt, $m)) {
             if ($m[1] === ADMIN_AUDIT_TABLE) {
                 throw new RuntimeException('ไฟล์สำรองพยายามแก้ตารางภายใน admin_audit_log - ไม่อนุญาต');
+            }
+            if ($m[1] === 'TBReport' && !preg_match('/`semester`\s+/i', $stmt)) {
+                throw new RuntimeException('ไฟล์สำรองนี้เป็นโครงสร้างฐานข้อมูลรุ่นเดิม (TBReport ไม่มีคอลัมน์ภาคเรียน) จึงไม่สามารถกู้คืนเข้าสู่ระบบรุ่นปัจจุบันได้');
+            }
+            if (in_array($m[1], ['TBTeaching', 'TBActivity'], true) && preg_match('/`semester`\s+/i', $stmt)) {
+                throw new RuntimeException('ไฟล์สำรองนี้เป็นโครงสร้างฐานข้อมูลรุ่นเดิม (' . $m[1] . ' ยังแยกภาคเรียนภายในรายงานเดียว) จึงไม่สามารถกู้คืนเข้าสู่ระบบรุ่นปัจจุบันได้');
             }
             $ok = true;
             $tables[$m[1]] = true;

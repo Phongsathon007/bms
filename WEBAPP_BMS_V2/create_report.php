@@ -17,10 +17,15 @@ if ($yearBe < 2500 || $yearBe > 2700) {
     flash('ปีการศึกษาไม่ถูกต้อง', 'err');
     redirect('dashboard.php');
 }
+$semester = (int)($_POST['semester'] ?? 0);
+if (!in_array($semester, [1, 2], true)) {
+    flash('กรุณาเลือกภาคเรียนที่ 1 หรือ 2', 'err');
+    redirect('dashboard.php');
+}
 
 $exists = scalar(
-    'SELECT report_id FROM TBReport WHERE teacher_id = ? AND academic_year = ?',
-    [$user['teacher_id'], $yearBe]
+    'SELECT report_id FROM TBReport WHERE teacher_id = ? AND academic_year = ? AND semester = ?',
+    [$user['teacher_id'], $yearBe, $semester]
 );
 if ($exists) {
     redirect('report.php?id=' . rawurlencode((string)$exists));
@@ -37,9 +42,9 @@ $pdo->beginTransaction();
 try {
     $newId = next_report_id($yearBe);
     q(
-        'INSERT INTO TBReport (report_id, teacher_id, academic_year, status)
-         VALUES (?, ?, ?, ?)',
-        [$newId, $user['teacher_id'], $yearBe, 'DRAFT']
+        'INSERT INTO TBReport (report_id, teacher_id, academic_year, semester, status)
+         VALUES (?, ?, ?, ?, ?)',
+        [$newId, $user['teacher_id'], $yearBe, $semester, 'DRAFT']
     );
     // เตรียมแถวเริ่มต้นของตารางลูกแบบ 1:1 (รายงาน 1 ฉบับ : 1 แถว)
     q('INSERT INTO TBReflection (report_id) VALUES (?)', [$newId]);
@@ -51,5 +56,5 @@ try {
     throw $e;
 }
 
-flash('สร้างรายงานปี ' . $yearBe . ' แล้ว กรอกข้อมูลได้เลย');
+flash('สร้างรายงานภาคเรียนที่ ' . $semester . ' ปีการศึกษา ' . $yearBe . ' แล้ว กรอกข้อมูลได้เลย');
 redirect('report.php?id=' . rawurlencode($newId));

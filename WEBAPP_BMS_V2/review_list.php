@@ -50,10 +50,19 @@ if (!in_array($status, $validStatuses, true)) {
     $status = '';
 }
 
+$semesterFilter = (int)($_GET['semester'] ?? 0);
+if (!in_array($semesterFilter, [1, 2], true)) {
+    $semesterFilter = 0;
+}
+
 $where  = ['1 = 1'];
 $params = [];
 $where[]  = 'r.academic_year = ?';
 $params[] = $yearBe;
+if ($semesterFilter > 0) {
+    $where[]  = 'r.semester = ?';
+    $params[] = $semesterFilter;
+}
 if ($status !== '') {
     $where[]  = 'r.status = ?';
     $params[] = $status;
@@ -63,13 +72,15 @@ if ($canAllDepts) {
         $where[]  = 't.dept_id = ?';
         $params[] = $deptId;
     }
-} elseif ($user['role'] === 'DEPT_HEAD' && !empty($user['dept_id'])) {
+} elseif ((is_dept_head($user) || $user['role'] === 'DEPT_HEAD') && !empty($user['dept_id'])) {
     $where[]  = 't.dept_id = ?';
     $params[] = (string)$user['dept_id'];
+} else {
+    $where[] = '1 = 0';
 }
 
 $rows = all(
-    'SELECT r.report_id, r.status, r.submitted_at, r.academic_year,
+    'SELECT r.report_id, r.status, r.semester, r.submitted_at, r.academic_year,
             t.prefix, t.teacher_name,
             d.dept_name
        FROM TBReport r
@@ -77,12 +88,12 @@ $rows = all(
        JOIN TBDepartment d ON d.dept_id = t.dept_id
       WHERE ' . implode(' AND ', $where) . "
       ORDER BY FIELD(r.status, 'PENDING', 'DRAFT', 'REVISION', 'APPROVED'),
-               d.dept_id, t.teacher_name, t.prefix, t.teacher_id",
+               d.dept_id, t.teacher_name, t.prefix, t.teacher_id, r.semester",
     $params
 );
 
 $yearText = (string)$yearBe;
-$hasFilters = ($canAllDepts && $deptId !== '') || $status !== '' || $yearBe !== active_year();
+$hasFilters = ($canAllDepts && $deptId !== '') || $status !== '' || $semesterFilter > 0 || $yearBe !== active_year();
 
 page_head('รายงานในกลุ่มสาระ', $user);
 ?>
@@ -106,6 +117,14 @@ page_head('รายงานในกลุ่มสาระ', $user);
             <?= (int)$y ?>
           </option>
         <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="field">
+      <label for="rl-sem">ภาคเรียน</label>
+      <select id="rl-sem" name="semester">
+        <option value="">ทุกภาคเรียน</option>
+        <option value="1" <?= $semesterFilter === 1 ? 'selected' : '' ?>>ภาคเรียนที่ 1</option>
+        <option value="2" <?= $semesterFilter === 2 ? 'selected' : '' ?>>ภาคเรียนที่ 2</option>
       </select>
     </div>
     <?php if ($canAllDepts): ?>
@@ -159,6 +178,7 @@ page_head('รายงานในกลุ่มสาระ', $user);
           <tr>
             <th>ครูผู้สอน</th>
             <th>กลุ่มสาระการเรียนรู้</th>
+            <th>ภาคเรียนที่</th>
             <th>วันที่ส่ง</th>
             <th>สถานะ</th>
             <th class="rl-actions">จัดการ</th>
@@ -169,6 +189,7 @@ page_head('รายงานในกลุ่มสาระ', $user);
           <tr>
             <td><?= h(teacher_name($row)) ?></td>
             <td><?= h((string)$row['dept_name']) ?></td>
+            <td class="rl-nowrap"><?= (int)($row['semester'] ?? 1) ?>/<?= (int)$row['academic_year'] ?></td>
             <td class="rl-nowrap">
               <?php if ($row['submitted_at']): ?>
                 <?= h(date_th($row['submitted_at'])) ?>

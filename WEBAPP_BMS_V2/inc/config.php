@@ -12,6 +12,8 @@ const DB_NAME   = 'benjama';
 const DB_USER   = 'root';
 const DB_PASS   = '';
 
+date_default_timezone_set('Asia/Bangkok');
+
 const APP_TITLE   = 'ระบบรายงานการใช้หลักสูตรสถานศึกษา';
 const SCHOOL_NAME = 'โรงเรียนเบญจมานุสรณ์';
 // ปีการศึกษาที่ระบบใช้เป็นค่าเริ่มต้น (เว้นว่าง = ใช้ปีที่ตั้ง is_current = 1)

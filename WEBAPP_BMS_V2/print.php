@@ -54,6 +54,7 @@ function thai_wrap(?string $s): string
         ['หน่วยกิต'],
         ['คาบ/สัปดาห์'],
         ['ครั้ง/', 'ปี', 'การ', 'ศึกษา'],
+        ['ครั้ง/', 'ภาค', 'เรียน'],
         ['สพม.', 'เขต'],
         ['อินเตอร์เน็ต'],
         ['แหล่ง', 'ความรู้'],
@@ -136,10 +137,11 @@ $teachings = all(
        JOIN TBSubject s            ON s.subject_id = tt.subject_id
        LEFT JOIN TBSubjectType st  ON st.subject_type_id = s.subject_type_id
       WHERE tt.report_id = ?
-      ORDER BY tt.semester, s.subject_id, tt.class_level',
+      ORDER BY s.subject_id, tt.class_level, tt.teaching_id',
     [$id]
 );
-$activities = all('SELECT * FROM TBActivity WHERE report_id = ? ORDER BY semester', [$id]);
+$activity = one('SELECT * FROM TBActivity WHERE report_id = ?', [$id]) ?? [];
+$reportSem = (int)($r['semester'] ?? 1);
 $sup = one(
     'SELECT s.*, b.dept_name AS buddy_dept_name, c.dept_name AS coach_dept_name
        FROM TBSupervision s
@@ -465,7 +467,7 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
       <div class="ph-logo"><img src="assets/LOGO_BMS.png" alt="<?= h(SCHOOL_NAME) ?>"></div>
       <div class="ph-left">
         <div class="ph-kicker-row">
-          <span class="ph-kicker">รายงานการใช้หลักสูตรสถานศึกษา · ปีการศึกษา <?= (int)$r['academic_year'] ?></span>
+          <span class="ph-kicker">รายงานการใช้หลักสูตรสถานศึกษา · ภาคเรียนที่ <?= $reportSem ?>/ปีการศึกษา <?= (int)$r['academic_year'] ?></span>
           <span class="ph-pill"><?= h(status_label($r['status'])) ?></span>
         </div>
         <div class="ph-title">
@@ -505,7 +507,7 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
       <div class="title">
         <div class="l1">รายงานการใช้หลักสูตรสถานศึกษา โรงเรียนเบญจมานุสรณ์</div>
         <div class="l2">ตามหลักหลักสูตรแกนกลางการศึกษาขั้นพื้นฐาน พุทธศักราช 2551 <span class="normal-weight">(ฉบับปรับปรุง พุทธศักราช 2560)</span></div>
-        <div class="l3">ประจำปีการศึกษา <?= (int)$r['academic_year'] ?></div>
+        <div class="l3">ปีการศึกษา <?= (int)$r['academic_year'] ?> ภาคเรียนที่ <?= $reportSem ?></div>
       </div>
     </div>
   </div>
@@ -514,22 +516,15 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
   <div class="sub">
     <p>1.1 รายวิชาและระดับชั้นที่สอน</p>
     <?php
-    $actBySem = [];
-    foreach ($activities as $act) {
-        $actBySem[(int)$act['semester']] = $act;
-    }
+      $rows = $isGuidance ? [] : $teachings;
     ?>
-    <?php foreach ([1, 2] as $sem):
-      $rows = $isGuidance ? [] : array_values(array_filter($teachings, fn($a) => (int)$a['semester'] === $sem));
-      $activity = $actBySem[$sem] ?? null;
-      if (!$rows && !$activity) continue;
-    ?>
-      <p style="margin-top:4px;"><?= thai_wrap(semester_name($sem)) ?>/<?= (int)$r['academic_year'] ?></p>
+    <?php if ($rows || $activity): ?>
+      <p style="margin-top:4px;"><?= thai_wrap(semester_name($reportSem)) ?>/<?= (int)$r['academic_year'] ?></p>
       <?php if ($rows): ?>
       <div class="sub2">
         <?php foreach ($rows as $a): ?>
           <div class="blk">
-            <p>• รายวิชา<?= !empty($a['subject_type_name']) ? h($a['subject_type_name']) . ' ' : '' ?><?= thai_wrap($a['subject_name']) ?> รหัสวิชา <?= thai_wrap($a['subject_id']) ?> ชั้น<?= h(class_level_label((string)$a['class_level'])) ?> <?= thai_wrap($deptFull) ?> จำนวน <?= (int)$a['room_times'] ?> ห้องเรียน คิดเป็น <?= (int)$a['period_times'] ?> คาบ/สัปดาห์</p>
+            <p>• รายวิชา<?= !empty($a['subject_type_name']) ? h($a['subject_type_name']) . ' ' : '' ?><?= thai_wrap($a['subject_name']) ?> รหัสวิชา <?= thai_wrap($a['subject_id']) ?> ชั้น<?= h(class_level_label((string)$a['class_level'])) ?> <?= thai_wrap($deptFull) ?> จำนวน <?= (int)$a['room_times'] ?> ห้องเรียน คิดเป็น <?= (int)$a['room_times'] * (int)$a['period_times'] ?> คาบ/สัปดาห์</p>
           </div>
         <?php endforeach; ?>
       </div>
@@ -541,15 +536,15 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
         <p style="white-space:nowrap;">• กิจกรรมลูกเสืออาสา คิดเป็น <?= (int)$activity['activity_3'] ?> คาบ/สัปดาห์ รวมทั้งสิ้น <?= (int)$activity['activity_3'] ?> คาบ/สัปดาห์</p>
       </div>
       <?php endif; ?>
-    <?php endforeach; ?>
+    <?php endif; ?>
 
     <p style="margin-top:8px;">1.2 การรับนิเทศการสอน</p>
     <div class="sub2">
-      <p>• จากนักวิชาการหรือศึกษานิเทศก์ หน่วยงาน <?= thai_wrap($sup['agency'] ?? '') ?> จำนวน <?= (int)($sup['agency_times'] ?? 0) ?> ครั้ง/ปีการศึกษา</p>
-      <p>• จากเพื่อนครูใน<?= thai_wrap(dept_full_label($sup['buddy_dept_name'] ?? $r['dept_name'])) ?> หรือหัวหน้า<?= thai_wrap(dept_full_label($sup['coach_dept_name'] ?? $r['dept_name'])) ?> จากผู้บริหารโรงเรียนเบญจมานุสรณ์ จำนวน <?= (int)($sup['coach_buddy_times'] ?? 0) + (int)($sup['chair_times'] ?? 0) ?> ครั้ง/ปีการศึกษา</p>
+      <p>• จากนักวิชาการหรือศึกษานิเทศก์ หน่วยงาน <?= thai_wrap($sup['agency'] ?? '') ?> จำนวน <?= (int)($sup['agency_times'] ?? 0) ?> ครั้ง/ภาคเรียน</p>
+      <p>• จากเพื่อนครูใน<?= thai_wrap(dept_full_label($sup['buddy_dept_name'] ?? $r['dept_name'])) ?> หรือหัวหน้า<?= thai_wrap(dept_full_label($sup['coach_dept_name'] ?? $r['dept_name'])) ?> จากผู้บริหารโรงเรียนเบญจมานุสรณ์ จำนวน <?= (int)($sup['coach_buddy_times'] ?? 0) + (int)($sup['chair_times'] ?? 0) ?> ครั้ง/ภาคเรียน</p>
     </div>
 
-    <p class="p-indent1" style="margin-top:8px;"><?= thai_wrap('1.3 ข้าพเจ้าได้ปฏิบัติการสอนในรายวิชาที่') ?><?= h($majorMatchText) ?><?= thai_wrap(' กับวิชาเอกและความถนัดของข้าพเจ้า ') ?><?= thai_wrap($deptFull) ?><?= thai_wrap(' และเข้ารับการพัฒนาตนเองอย่างต่อเนื่องในการจัดการเรียนรู้ในรูปแบบของการอบรมสัมมนา ศึกษาดูงาน การศึกษาต่อในระดับที่สูงขึ้นและจากการค้นคว้าเอกสาร ตำรา อินเตอร์เน็ต และแหล่งความรู้อื่น ๆ อย่างต่อเนื่อง จำนวน ') ?><?= (int)($seminar['training_times'] ?? 0) ?><?= thai_wrap(' ครั้ง/ปีการศึกษา รวมชั่วโมงอบรม ') ?><?= h(num($seminar['training_hours'] ?? 0)) ?><?= thai_wrap(' ชั่วโมง/ปีการศึกษา และขณะที่ข้าพเจ้ามีประสบการณ์ในการสอนเป็นเวลา ') ?><?= h(num(effective_experience($r))) ?><?= thai_wrap(' ปี') ?></p>
+    <p class="p-indent1" style="margin-top:8px;"><?= thai_wrap('1.3 ข้าพเจ้าได้ปฏิบัติการสอนในรายวิชาที่') ?><?= h($majorMatchText) ?><?= thai_wrap(' กับวิชาเอกและความถนัดของข้าพเจ้า ') ?><?= thai_wrap($deptFull) ?><?= thai_wrap(' และเข้ารับการพัฒนาตนเองอย่างต่อเนื่องในการจัดการเรียนรู้ในรูปแบบของการอบรมสัมมนา ศึกษาดูงาน การศึกษาต่อในระดับที่สูงขึ้นและจากการค้นคว้าเอกสาร ตำรา อินเตอร์เน็ต และแหล่งความรู้อื่น ๆ อย่างต่อเนื่อง จำนวน ') ?><?= (int)($seminar['training_times'] ?? 0) ?><?= thai_wrap(' ครั้ง/ภาคเรียน รวมชั่วโมงอบรม ') ?><?= h(num($seminar['training_hours'] ?? 0)) ?><?= thai_wrap(' ชั่วโมง/ภาคเรียน และขณะที่ข้าพเจ้ามีประสบการณ์ในการสอนเป็นเวลา ') ?><?= h(num(effective_experience($r))) ?><?= thai_wrap(' ปี') ?></p>
   </div>
 </div>
 
@@ -557,7 +552,7 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
   <p class="sec page-break"><strong>2. การจัดทำและการใช้หลักสูตรสถานศึกษา</strong></p>
   <div class="sub">
     <?php if (!$isGuidance): ?>
-    <p class="p-indent1"><?= thai_wrap('2.1 ข้าพเจ้าได้จัดทำหน่วยการเรียนรู้ โครงสร้างรายวิชา ออกแบบกิจกรรมการเรียนรู้ สื่อ - นวัตกรรมการเรียนรู้ วิธีการวัดและประเมินผลการเรียนรู้ จัดทำแผนการจัดการเรียนรู้ในแต่ละรายวิชา และนำไปจัดการเรียนรู้แก่นักเรียนปีการศึกษา ') ?><?= (int)$r['academic_year'] ?><?= thai_wrap(' ดังนี้') ?></p>
+    <p class="p-indent1"><?= thai_wrap('2.1 ข้าพเจ้าได้จัดทำหน่วยการเรียนรู้ โครงสร้างรายวิชา ออกแบบกิจกรรมการเรียนรู้ สื่อ - นวัตกรรมการเรียนรู้ วิธีการวัดและประเมินผลการเรียนรู้ จัดทำแผนการจัดการเรียนรู้ในแต่ละรายวิชา และนำไปจัดการเรียนรู้แก่นักเรียนปีการศึกษา ') ?><?= (int)$r['academic_year'] ?><?= thai_wrap(' ภาคเรียนที่ ') ?><?= $reportSem ?><?= thai_wrap(' ดังนี้') ?></p>
     <div class="sub2">
       <?php foreach ($teachings as $u): ?>
         <div class="blk" style="margin:4px 0 6px;">
@@ -594,19 +589,42 @@ $chairLabel = dept_chair_label($r['dept_name'] ?? '', $r['dept_id'] ?? '');
 
   <div class="sign">
     <?php
-      $deptHead = one(
-          'SELECT t.prefix, t.teacher_name
-             FROM TBDepartment d
-             LEFT JOIN TBTeacher t ON t.teacher_id = d.dept_head_id
-            WHERE d.dept_id = ?',
-          [$r['dept_id']]
-      );
+      $isReportHead = teacher_is_dept_head((string)$r['teacher_id'])
+          || teacher_is_curriculum_officer((string)$r['teacher_id']);
+      $signRole = $isReportHead ? 'เจ้าหน้าที่งานหลักสูตร' : $chairLabel;
+      $approver = null;
+      if (!empty($r['approved_by'])) {
+          $approver = one(
+              'SELECT prefix, teacher_name FROM TBTeacher WHERE teacher_id = ?',
+              [$r['approved_by']]
+          );
+      }
+      if (!$approver) {
+          if ($isReportHead) {
+              $approver = one(
+                  "SELECT t.prefix, t.teacher_name
+                     FROM TBUsers u
+                     JOIN TBTeacher t ON t.teacher_id = u.teacher_id
+                    WHERE u.role = 'CURRICULUM_OFFICER'
+                    ORDER BY u.user_id
+                    LIMIT 1"
+              );
+          } else {
+              $approver = one(
+                  'SELECT t.prefix, t.teacher_name
+                     FROM TBDepartment d
+                     LEFT JOIN TBTeacher t ON t.teacher_id = d.dept_head_id
+                    WHERE d.dept_id = ?',
+                  [$r['dept_id']]
+              );
+          }
+      }
     ?>
     <div>................................................ ผู้รายงาน</div>
     <div>( <?= thai_wrap(teacher_name($r)) ?> )</div>
     <div class="gap">................................................ ผู้รับรอง</div>
-    <div><?= ($deptHead && trim(teacher_name($deptHead)) !== '') ? '( ' . h(teacher_name($deptHead)) . ' )' : '(........................................................)' ?></div>
-    <div><?= thai_wrap($chairLabel) ?></div>
+    <div><?= ($approver && trim(teacher_name($approver)) !== '') ? '( ' . h(teacher_name($approver)) . ' )' : '(........................................................)' ?></div>
+    <div><?= thai_wrap($signRole) ?></div>
   </div>
 </div>
 

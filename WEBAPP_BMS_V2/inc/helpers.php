@@ -395,24 +395,50 @@ function teacher_name_plain(array $t): string
     return $full;
 }
 
-/** ประสบการณ์สอนเป็นปี (ทศนิยม 1 ตำแหน่ง) จากวันบรรจุ */
-function experience_from(?string $hireDate): ?float
+/** ปี พ.ศ. ที่บรรจุจากวันบรรจุ (ค.ศ. + 543) */
+function hire_year_be(?string $hireDate): ?int
 {
     if (!$hireDate) {
         return null;
     }
-    $start = new DateTime($hireDate);
-    $now   = new DateTime();
-    if ($now < $start) {
-        return 0.0;
+    $hireDate = trim($hireDate);
+    if (preg_match('/^(\d{4})-\d{2}-\d{2}/', $hireDate, $m)) {
+        return (int)$m[1] + 543;
     }
-    return round($start->diff($now)->days / 365.25, 1);
+    $ts = strtotime($hireDate);
+    if ($ts === false) {
+        return null;
+    }
+    return (int)date('Y', $ts) + 543;
 }
 
-/** ประสบการณ์สอนที่ใช้แสดงผล (คำนวณจากวันบรรจุ) */
-function effective_experience(array $report): float
+/**
+ * ประสบการณ์สอนเป็นจำนวนเต็มปี
+ * สูตร: ปีการศึกษาของรายงาน (พ.ศ.) - ปี พ.ศ. ที่บรรจุ (ไม่ปัดเศษ)
+ * ถ้าน้อยกว่าศูนย์ให้เป็น 0
+ */
+function experience_from_year($academicYear, ?string $hireDate): ?int
 {
-    return (float)(experience_from($report['hire_date'] ?? null) ?? 0);
+    $hireYear = hire_year_be($hireDate);
+    if ($hireYear === null || !$academicYear) {
+        return null;
+    }
+    return max(0, (int)$academicYear - $hireYear);
+}
+
+/** ประสบการณ์สอนที่ใช้แสดงผล (คำนวณจากปีการศึกษาของรายงานและวันบรรจุ) */
+function effective_experience(array $report): int
+{
+    return (int)(experience_from_year($report['academic_year'] ?? null, $report['hire_date'] ?? null) ?? 0);
+}
+
+/** ชื่อผู้อนุมัติรายงานนี้ (ตามตำแหน่งของเจ้าของรายงาน) */
+function report_approver_label(array $report): string
+{
+    $tid = (string)($report['teacher_id'] ?? '');
+    return (teacher_is_dept_head($tid) || teacher_is_curriculum_officer($tid))
+        ? 'เจ้าหน้าที่งานหลักสูตร'
+        : 'ประธานกลุ่มสาระการเรียนรู้';
 }
 
 /** แปลงวันที่เป็น พ.ศ. แบบสั้น */

@@ -74,17 +74,6 @@ function sum_count_html(int $n): string
     return $n === 0 ? '<span class="sum-zero">0</span>' : (string)$n;
 }
 
-/** ค่าเศษส่วน เช่น 3 / 0 หรือ 8 / 24 */
-function sum_frac_html(int $a, int $b): string
-{
-    if ($a === 0 && $b === 0) {
-        return '<span class="sum-zero">0</span>';
-    }
-    $left  = $a === 0 ? '<span class="sum-zero">0</span>' : '<b>' . $a . '</b>';
-    $right = $b === 0 ? '<span class="sum-zero">0</span>' : '<span class="sum-frac-b">' . $b . '</span>';
-    return '<span class="sum-frac">' . $left . '<span class="sum-sep">/</span>' . $right . '</span>';
-}
-
 /** สัดส่วน เช่น 1 / 2 */
 function sum_ratio_html(int $done, int $total): string
 {
@@ -92,15 +81,18 @@ function sum_ratio_html(int $done, int $total): string
     return '<span class="sum-ratio">' . $doneHtml . '<span class="sum-of">/ ' . $total . '</span></span>';
 }
 
-/** ค่าหลักพร้อมคำอธิบายสั้นในบรรทัดเดียว */
-function sum_value_html(string $main, string $sub = '', bool $zero = false): string
+/** ค่าหลัก + หน่วย + คำอธิบายย่อย (บรรทัดถัดไป) */
+function sum_value_html(string $main, string $sub = '', bool $zero = false, string $unit = ''): string
 {
     if ($zero) {
         return '<span class="sum-zero">0</span>';
     }
     $html = '<b>' . h($main) . '</b>';
+    if ($unit !== '') {
+        $html .= ' <span class="sum-unit">' . h($unit) . '</span>';
+    }
     if ($sub !== '') {
-        $html .= ' <span class="sum-inline-sub">' . h($sub) . '</span>';
+        $html .= '<span class="sum-inline-sub">' . h($sub) . '</span>';
     }
     return $html;
 }
@@ -134,42 +126,38 @@ foreach (all('SELECT dept_id, COUNT(*) AS cnt FROM TBTeacher GROUP BY dept_id') 
 }
 
 $reports = all(
-    'SELECT r.report_id, r.teacher_id, r.status, r.submitted_at, r.approved_at, r.approved_by,
+    'SELECT r.report_id, r.teacher_id, r.status, r.semester, r.submitted_at, r.approved_at, r.approved_by,
             t.prefix, t.gender, t.teacher_name, t.dept_id, t.eduTF, t.hire_date
        FROM TBReport r
        JOIN TBTeacher t ON t.teacher_id = r.teacher_id
       WHERE r.academic_year = ?
-      ORDER BY t.teacher_name, t.teacher_id',
+      ORDER BY t.teacher_name, t.teacher_id, r.semester',
     [$yearBe]
 );
 
-$approvedReports = [];
-$approvedByDept = [];
-$statusByDept = [];
+// รายงานทั้งหมดของครูแต่ละคน และรายงานที่อนุมัติแล้ว (ใช้สรุปผลรายปี)
+$reportsByTeacher = [];
+$approvedByTeacher = [];
 foreach ($reports as $rep) {
     $did = (string)$rep['dept_id'];
-    if (!isset($statusByDept[$did])) {
-        $statusByDept[$did] = ['DRAFT' => 0, 'PENDING' => 0, 'REVISION' => 0, 'APPROVED' => 0, 'total' => 0];
-    }
-    $statusByDept[$did][(string)$rep['status']]++;
-    $statusByDept[$did]['total']++;
+    $tid = (string)$rep['teacher_id'];
+    $reportsByTeacher[$did][$tid][] = $rep;
     if ((string)$rep['status'] === 'APPROVED') {
-        $approvedReports[] = $rep;
-        $approvedByDept[$did][] = $rep;
+        $approvedByTeacher[$did][$tid][] = $rep;
     }
 }
 
 /* ---------- ข้อมูลประกอบของรายงานที่อนุมัติแล้ว ---------- */
 $teachByReport = [];
 foreach (all(
-    'SELECT tt.report_id, tt.teaching_id, tt.subject_id, tt.semester, tt.class_level,
+    'SELECT tt.report_id, tt.teaching_id, tt.subject_id, tt.class_level,
             tt.room_times, tt.period_times,
             s.subject_type_id, s.unit_times, s.plan_times, s.total_hours, s.credits
        FROM TBTeaching tt
        JOIN TBReport r  ON r.report_id = tt.report_id
        JOIN TBSubject s ON s.subject_id = tt.subject_id
       WHERE r.academic_year = ? AND r.status = ?
-      ORDER BY tt.report_id, tt.semester, tt.teaching_id',
+      ORDER BY tt.report_id, tt.teaching_id',
     [$yearBe, 'APPROVED']
 ) as $t) {
     $teachByReport[(string)$t['report_id']][] = $t;
@@ -241,6 +229,7 @@ foreach (all(
 $deptBuckets = [];
 $school = sum_empty_bucket();
 $school['subject_group_approved'] = 0;
+$school['subject_group_reports'] = 0;
 
 foreach ($depts as $d) {
     $did = (string)$d['dept_id'];
@@ -250,10 +239,14 @@ foreach ($depts as $d) {
     $b['is_guidance'] = is_guidance_dept($did, (string)$d['dept_name']);
     $b['total_teachers'] = $teacherCounts[$did] ?? 0;
     $b['teachers'] = [];
+    $b['approved_reports'] = 0;
+    $approvedTeachers = $approvedByTeacher[$did] ?? [];
 
-    foreach ($approvedByDept[$did] ?? [] as $rep) {
-        $rid = (string)$rep['report_id'];
+    foreach ($approvedTeachers as $tid => $reps) {
+        // รวมข้อมูลจากรายงานที่อนุมัติแล้วทุกภาคเรียนของครูคนนี้ (1 แถวต่อครู เหมือนเดิม)
+        $rep = $reps[0];
         $b['approved_teachers']++;
+        $b['approved_reports'] += count($reps);
         if ((int)($rep['eduTF'] ?? 1) === 1) {
             $b['major_match']++;
         }
@@ -265,22 +258,80 @@ foreach ($depts as $d) {
         $credits = 0.0;
         $rooms = 0;
         $periods = 0.0;
+        $actTotal = 0;
+        $supAgency = 0;
+        $supCoach = 0;
+        $supChair = 0;
+        $trainTimes = 0;
+        $trainHours = 0.0;
+        $reflParts = [
+            'success'    => [],
+            'problem'    => [],
+            'solution'   => [],
+            'suggestion' => [],
+        ];
 
-        if (!$b['is_guidance']) {
-            foreach ($teachByReport[$rid] ?? [] as $t) {
-                $subjectCnt++;
-                if ((string)($t['subject_type_id'] ?? 'ST01') === 'ST01') {
-                    $b['basic_rows']++;
-                } else {
-                    $b['extra_rows']++;
+        foreach ($reps as $repItem) {
+            $rid = (string)$repItem['report_id'];
+            $rSem = (int)($repItem['semester'] ?? 1);
+
+            if (!$b['is_guidance']) {
+                foreach ($teachByReport[$rid] ?? [] as $t) {
+                    $subjectCnt++;
+                    if ((string)($t['subject_type_id'] ?? 'ST01') === 'ST01') {
+                        $b['basic_rows']++;
+                    } else {
+                        $b['extra_rows']++;
+                    }
+                    $units   += (int)$t['unit_times'];
+                    $plans   += (int)$t['plan_times'];
+                    $hours   += (float)$t['total_hours'];
+                    $credits += (float)$t['credits'];
+                    $rooms   += (int)$t['room_times'];
+                    $periods += (float)$t['period_times'] * (int)$t['room_times'];
                 }
-                $units   += (int)$t['unit_times'];
-                $plans   += (int)$t['plan_times'];
-                $hours   += (float)$t['total_hours'];
-                $credits += (float)$t['credits'];
-                $rooms   += (int)$t['room_times'];
-                $periods += (float)$t['period_times'];
             }
+
+            $actTotal += (int)($actByReport[$rid] ?? 0);
+
+            $sup = $supByReport[$rid] ?? ['agency' => 0, 'coach_buddy' => 0, 'chair' => 0];
+            $supAgency += $sup['agency'];
+            $supCoach  += $sup['coach_buddy'];
+            $supChair  += $sup['chair'];
+
+            $sem = $semByReport[$rid] ?? ['times' => 0, 'hours' => 0.0];
+            $trainTimes += $sem['times'];
+            $trainHours += $sem['hours'];
+
+            // รวบรวมข้อความสะท้อนผลจากทุกภาคเรียนที่มีข้อมูล (ไม่ให้แถวว่างของอีกภาคเรียนทับข้อมูลเดิม)
+            if (isset($reflByReport[$rid])) {
+                foreach (['success', 'problem', 'solution', 'suggestion'] as $rfCol) {
+                    $rfText = trim((string)($reflByReport[$rid][$rfCol] ?? ''));
+                    if ($rfText !== '') {
+                        $reflParts[$rfCol][$rSem] = $rfText;
+                    }
+                }
+            }
+        }
+
+        $refl = [];
+        foreach ($reflParts as $rfCol => $bySem) {
+            $uniq = array_unique(array_values($bySem));
+            if (!$bySem) {
+                $refl[$rfCol] = '';
+            } elseif (count($uniq) === 1) {
+                $refl[$rfCol] = (string)reset($uniq);
+            } else {
+                $chunks = [];
+                foreach ($bySem as $semNo => $txt) {
+                    $chunks[] = 'ภาคเรียนที่ ' . (int)$semNo . ': ' . $txt;
+                }
+                $refl[$rfCol] = implode("\n\n", $chunks);
+            }
+        }
+
+        $supTotal = $supAgency + $supCoach + $supChair;
+        if (!$b['is_guidance']) {
             $b['subject_rows'] += $subjectCnt;
             $b['unit_sum']     += $units;
             $b['plan_sum']     += $plans;
@@ -289,28 +340,19 @@ foreach ($depts as $d) {
             $b['room_sum']     += $rooms;
             $b['period_sum']   += $periods;
         }
-
-        $actTotal = (int)($actByReport[$rid] ?? 0);
-        $b['activity_sum'] += $actTotal;
-
-        $sup = $supByReport[$rid] ?? ['agency' => 0, 'coach_buddy' => 0, 'chair' => 0];
-        $supTotal = $sup['agency'] + $sup['coach_buddy'] + $sup['chair'];
-        $b['agency_sum']      += $sup['agency'];
-        $b['coach_buddy_sum'] += $sup['coach_buddy'];
-        $b['chair_sum']       += $sup['chair'];
+        $b['activity_sum']    += $actTotal;
+        $b['agency_sum']      += $supAgency;
+        $b['coach_buddy_sum'] += $supCoach;
+        $b['chair_sum']       += $supChair;
         $b['supervision_sum'] += $supTotal;
-
-        $sem = $semByReport[$rid] ?? ['times' => 0, 'hours' => 0.0];
-        $b['training_times'] += $sem['times'];
-        $b['training_hours'] += $sem['hours'];
-
-        $refl = $reflByReport[$rid] ?? [];
+        $b['training_times']  += $trainTimes;
+        $b['training_hours']  += $trainHours;
 
         $b['teachers'][] = [
-            'report_id'       => $rid,
-            'teacher_id'      => (string)$rep['teacher_id'],
+            'report_id'       => (string)$rep['report_id'],
+            'teacher_id'      => (string)$tid,
             'full_name'       => teacher_name($rep),
-            'experience'      => experience_from($rep['hire_date'] ?? null),
+            'experience'      => experience_from_year($yearBe, $rep['hire_date'] ?? null),
             'edu_match'       => (int)($rep['eduTF'] ?? 1) === 1,
             'subject_cnt'     => $subjectCnt,
             'unit_sum'        => $units,
@@ -319,8 +361,8 @@ foreach ($depts as $d) {
             'period_sum'      => $periods,
             'activity_sum'    => $actTotal,
             'supervision_sum' => $supTotal,
-            'training_times'  => $sem['times'],
-            'training_hours'  => $sem['hours'],
+            'training_times'  => $trainTimes,
+            'training_hours'  => $trainHours,
             'success'         => (string)($refl['success'] ?? ''),
             'problem'         => (string)($refl['problem'] ?? ''),
             'solution'        => (string)($refl['solution'] ?? ''),
@@ -328,8 +370,8 @@ foreach ($depts as $d) {
         ];
     }
 
-    $b['avg_periods'] = (!$b['is_guidance'] && $b['approved_teachers'] > 0)
-        ? round($b['period_sum'] / $b['approved_teachers'], 2)
+    $b['avg_periods'] = (!$b['is_guidance'] && $b['approved_reports'] > 0)
+        ? round($b['period_sum'] / $b['approved_reports'], 2)
         : 0.0;
     $b['avg_training_hours'] = $b['approved_teachers'] > 0
         ? round($b['training_hours'] / $b['approved_teachers'], 2)
@@ -348,11 +390,12 @@ foreach ($depts as $d) {
     }
     if (!$b['is_guidance']) {
         $school['subject_group_approved'] += $b['approved_teachers'];
+        $school['subject_group_reports'] += (int)$b['approved_reports'];
     }
 }
 
-$school['avg_periods'] = $school['subject_group_approved'] > 0
-    ? round($school['period_sum'] / $school['subject_group_approved'], 2)
+$school['avg_periods'] = $school['subject_group_reports'] > 0
+    ? round($school['period_sum'] / $school['subject_group_reports'], 2)
     : 0.0;
 $school['avg_training_hours'] = $school['approved_teachers'] > 0
     ? round($school['training_hours'] / $school['approved_teachers'], 2)
@@ -371,9 +414,20 @@ $trackTotal = [
 foreach ($depts as $d) {
     $did = (string)$d['dept_id'];
     $total = $teacherCounts[$did] ?? 0;
-    $st = $statusByDept[$did] ?? ['DRAFT' => 0, 'PENDING' => 0, 'REVISION' => 0, 'APPROVED' => 0, 'total' => 0];
-    $notStarted = max(0, $total - (int)$st['total']);
-    $pct = $total > 0 ? round(((int)$st['APPROVED'] / $total) * 100, 1) : 0.0;
+    $expected = $total * 2; // 1 ครู = 2 ภาคเรียน/ปี
+    // นับจำนวนรายงานจริงแยกตามสถานะ (สอดคล้องกับภาพรวมในหน้าแรก)
+    $st = ['DRAFT' => 0, 'PENDING' => 0, 'REVISION' => 0, 'APPROVED' => 0, 'total' => 0];
+    foreach ($reportsByTeacher[$did] ?? [] as $tid => $reps) {
+        foreach ($reps as $rep) {
+            $statusKey = (string)$rep['status'];
+            if (isset($st[$statusKey])) {
+                $st[$statusKey]++;
+            }
+            $st['total']++;
+        }
+    }
+    $notStarted = max(0, $expected - (int)$st['total']);
+    $pct = $expected > 0 ? round(((int)$st['APPROVED'] / $expected) * 100, 1) : 0.0;
 
     $tracking[] = [
         'dept_id'     => $did,
@@ -394,8 +448,9 @@ foreach ($depts as $d) {
     $trackTotal['REVISION']    += (int)$st['REVISION'];
     $trackTotal['APPROVED']    += (int)$st['APPROVED'];
 }
-$trackTotal['pct'] = $trackTotal['teachers'] > 0
-    ? round(($trackTotal['APPROVED'] / $trackTotal['teachers']) * 100, 1)
+$trackExpected = $trackTotal['teachers'] * 2;
+$trackTotal['pct'] = $trackExpected > 0
+    ? round(($trackTotal['APPROVED'] / $trackExpected) * 100, 1)
     : 0.0;
 
 $selectedDept = $deptId !== '' ? ($deptBuckets[$deptId] ?? null) : null;
@@ -462,7 +517,7 @@ page_head('รายงานสรุป', $user);
       <span class="stat-body">
         <span class="stat-label">ภาระงานสอนเฉลี่ย</span>
         <span class="stat-value"><?= h(sum_fmt($school['avg_periods'])) ?></span>
-        <span class="stat-foot">คาบ/สัปดาห์/คน</span>
+        <span class="stat-foot">คาบ/สัปดาห์/ฉบับ</span>
       </span>
     </div>
     <div class="stat">
@@ -482,28 +537,34 @@ page_head('รายงานสรุป', $user);
     <?php if (!$depts): ?>
       <div class="empty-state compact"><b>ยังไม่มีข้อมูลกลุ่มสาระการเรียนรู้</b></div>
     <?php else: ?>
-      <div class="table-scroll">
+      <div class="table-scroll sum-scroll">
         <table class="data-table sum-table sum-table--school">
           <colgroup>
-            <col style="width:22%">
-            <col style="width:12%">
+            <col style="width:16%">
+            <col style="width:9%">
+            <col style="width:7%">
+            <col style="width:8%">
+            <col style="width:8%">
+            <col style="width:9%">
             <col style="width:9%">
             <col style="width:12%">
-            <col style="width:11%">
-            <col style="width:13%">
-            <col style="width:12%">
+            <col style="width:7%">
+            <col style="width:6%">
             <col style="width:9%">
           </colgroup>
           <thead>
             <tr>
               <th>กลุ่มสาระการเรียนรู้</th>
-              <th class="sum-num">อนุมัติ / ทั้งหมด</th>
+              <th class="sum-num">ครูที่อนุมัติ<span class="sum-th-sub">/ ครูทั้งหมด (คน)</span></th>
               <th class="sum-num">ตรงเอก</th>
-              <th class="sum-num">วิชาที่สอน<span class="sum-th-sub">พื้นฐาน / เพิ่มเติม</span></th>
-              <th class="sum-num">หน่วย / แผน</th>
-              <th class="sum-num">คาบสอน<span class="sum-th-sub">รวม · เฉลี่ย/คน</span></th>
-              <th class="sum-num">กิจกรรม / นิเทศ</th>
-              <th class="sum-num">อบรม<span class="sum-th-sub">ชั่วโมง</span></th>
+              <th class="sum-num">วิชา<br>พื้นฐาน</th>
+              <th class="sum-num">วิชา<br>เพิ่มเติม</th>
+              <th class="sum-num">หน่วย<br>การเรียนรู้</th>
+              <th class="sum-num">แผน<br>การสอน</th>
+              <th class="sum-num">คาบสอน<span class="sum-th-sub">ต่อสัปดาห์ · เฉลี่ย/ฉบับ</span></th>
+              <th class="sum-num">กิจกรรม<span class="sum-th-sub">รายการ</span></th>
+              <th class="sum-num">นิเทศ<span class="sum-th-sub">ครั้ง</span></th>
+              <th class="sum-num">อบรม<span class="sum-th-sub">ชั่วโมง · ครั้ง</span></th>
             </tr>
           </thead>
           <tbody>
@@ -529,13 +590,18 @@ page_head('รายงานสรุป', $user);
                   <td class="sum-num sum-dash">–</td>
                   <td class="sum-num sum-dash">–</td>
                   <td class="sum-num sum-dash">–</td>
+                  <td class="sum-num sum-dash">–</td>
+                  <td class="sum-num sum-dash">–</td>
                 <?php else: ?>
-                  <td class="sum-num"><?= sum_frac_html((int)$b['basic_rows'], (int)$b['extra_rows']) ?></td>
-                  <td class="sum-num"><?= sum_frac_html((int)$b['unit_sum'], (int)$b['plan_sum']) ?></td>
-                  <td class="sum-num"><?= sum_value_html(sum_fmt($b['period_sum']), 'เฉลี่ย ' . sum_fmt($b['avg_periods']), (float)$b['period_sum'] <= 0) ?></td>
+                  <td class="sum-num"><?= sum_count_html((int)$b['basic_rows']) ?></td>
+                  <td class="sum-num"><?= sum_count_html((int)$b['extra_rows']) ?></td>
+                  <td class="sum-num"><?= sum_count_html((int)$b['unit_sum']) ?></td>
+                  <td class="sum-num"><?= sum_count_html((int)$b['plan_sum']) ?></td>
+                  <td class="sum-num"><?= sum_value_html(sum_fmt($b['period_sum']), 'เฉลี่ย/ฉบับ ' . sum_fmt($b['avg_periods']), (float)$b['period_sum'] <= 0) ?></td>
                 <?php endif; ?>
-                <td class="sum-num"><?= sum_frac_html((int)$b['activity_sum'], (int)$b['supervision_sum']) ?></td>
-                <td class="sum-num"><?= sum_value_html(sum_fmt($b['training_hours']), (int)$b['training_times'] > 0 ? (int)$b['training_times'] . ' ครั้ง' : '', $trainZero) ?></td>
+                <td class="sum-num"><?= sum_count_html((int)$b['activity_sum']) ?></td>
+                <td class="sum-num"><?= sum_count_html((int)$b['supervision_sum']) ?></td>
+                <td class="sum-num"><?= sum_value_html(sum_fmt($b['training_hours']), (int)$b['training_times'] > 0 ? (int)$b['training_times'] . ' ครั้ง' : '', $trainZero, 'ชม.') ?></td>
               </tr>
             <?php endforeach; ?>
           </tbody>
@@ -550,11 +616,14 @@ page_head('รายงานสรุป', $user);
                   <span class="sum-zero">0</span>
                 <?php endif; ?>
               </td>
-              <td class="sum-num"><?= sum_frac_html((int)$school['basic_rows'], (int)$school['extra_rows']) ?></td>
-              <td class="sum-num"><?= sum_frac_html((int)$school['unit_sum'], (int)$school['plan_sum']) ?></td>
-              <td class="sum-num"><?= sum_value_html(sum_fmt($school['period_sum']), 'เฉลี่ย ' . sum_fmt($school['avg_periods']), (float)$school['period_sum'] <= 0) ?></td>
-              <td class="sum-num"><?= sum_frac_html((int)$school['activity_sum'], (int)$school['supervision_sum']) ?></td>
-              <td class="sum-num"><?= sum_value_html(sum_fmt($school['training_hours']), (int)$school['training_times'] > 0 ? (int)$school['training_times'] . ' ครั้ง' : '', (float)$school['training_hours'] <= 0 && (int)$school['training_times'] <= 0) ?></td>
+              <td class="sum-num"><?= sum_count_html((int)$school['basic_rows']) ?></td>
+              <td class="sum-num"><?= sum_count_html((int)$school['extra_rows']) ?></td>
+              <td class="sum-num"><?= sum_count_html((int)$school['unit_sum']) ?></td>
+              <td class="sum-num"><?= sum_count_html((int)$school['plan_sum']) ?></td>
+              <td class="sum-num"><?= sum_value_html(sum_fmt($school['period_sum']), 'เฉลี่ย/ฉบับ ' . sum_fmt($school['avg_periods']), (float)$school['period_sum'] <= 0) ?></td>
+              <td class="sum-num"><?= sum_count_html((int)$school['activity_sum']) ?></td>
+              <td class="sum-num"><?= sum_count_html((int)$school['supervision_sum']) ?></td>
+              <td class="sum-num"><?= sum_value_html(sum_fmt($school['training_hours']), (int)$school['training_times'] > 0 ? (int)$school['training_times'] . ' ครั้ง' : '', (float)$school['training_hours'] <= 0 && (int)$school['training_times'] <= 0, 'ชม.') ?></td>
             </tr>
           </tfoot>
         </table>
@@ -616,7 +685,7 @@ page_head('รายงานสรุป', $user);
           <span class="stat-body">
             <span class="stat-label">คาบสอนรวม</span>
             <span class="stat-value"><?= $selectedDept['is_guidance'] ? '-' : h(sum_fmt($selectedDept['period_sum'])) ?></span>
-            <span class="stat-foot"><?= $selectedDept['is_guidance'] ? 'กลุ่มงานแนะแนว' : 'เฉลี่ย ' . h(sum_fmt($selectedDept['avg_periods'])) . ' คาบ/สัปดาห์/คน' ?></span>
+            <span class="stat-foot"><?= $selectedDept['is_guidance'] ? 'กลุ่มงานแนะแนว' : 'เฉลี่ย ' . h(sum_fmt($selectedDept['avg_periods'])) . ' คาบ/สัปดาห์/ฉบับ' ?></span>
           </span>
         </div>
         <div class="stat">
@@ -634,18 +703,18 @@ page_head('รายงานสรุป', $user);
           <h2><?= ui_icon('user') ?>ครูที่อนุมัติแล้ว</h2>
           <span class="count-pill"><?= count($selectedDept['teachers']) ?></span>
         </div>
-        <div class="table-scroll">
+        <div class="table-scroll sum-scroll">
           <table class="data-table sum-table sum-table--dept">
             <colgroup>
-              <col style="width:20%">
-              <col style="width:11%">
-              <col style="width:9%">
+              <col style="width:17%">
+              <col style="width:10%">
+              <col style="width:10%">
+              <col style="width:8%">
+              <col style="width:8%">
               <col style="width:8%">
               <col style="width:7%">
+              <col style="width:10%">
               <col style="width:7%">
-              <col style="width:6%">
-              <col style="width:9%">
-              <col style="width:8%">
               <col style="width:7%">
               <col style="width:8%">
             </colgroup>
@@ -654,13 +723,13 @@ page_head('รายงานสรุป', $user);
                 <th>ครูผู้สอน</th>
                 <th class="sum-num">ประสบการณ์สอน</th>
                 <th class="sum-center">วิชาเอก</th>
-                <th class="sum-num">จำนวนวิชา</th>
-                <th class="sum-num">หน่วย</th>
-                <th class="sum-num">แผน</th>
-                <th class="sum-num">ห้อง</th>
+                <th class="sum-num">จำนวนวิชา<span class="sum-th-sub">รายการ</span></th>
+                <th class="sum-num">หน่วย<span class="sum-th-sub">การเรียนรู้</span></th>
+                <th class="sum-num">แผน<span class="sum-th-sub">การสอน</span></th>
+                <th class="sum-num">ห้องเรียน</th>
                 <th class="sum-num">คาบสอน<span class="sum-th-sub">ต่อสัปดาห์</span></th>
-                <th class="sum-num">กิจกรรม</th>
-                <th class="sum-num">นิเทศ</th>
+                <th class="sum-num">กิจกรรม<span class="sum-th-sub">รายการ</span></th>
+                <th class="sum-num">นิเทศ<span class="sum-th-sub">ครั้ง</span></th>
                 <th class="sum-num">อบรม<span class="sum-th-sub">ชั่วโมง</span></th>
               </tr>
             </thead>
@@ -671,7 +740,7 @@ page_head('รายงานสรุป', $user);
                     <span class="sum-teacher-name"><?= h((string)$t['full_name']) ?></span>
                   </td>
                   <td class="sum-num">
-                    <?= $t['experience'] !== null ? h(sum_fmt($t['experience'], 1)) . ' <span class="sum-unit">ปี</span>' : '<span class="sum-dash">–</span>' ?>
+                    <?= $t['experience'] !== null ? (int)$t['experience'] . ' <span class="sum-unit">ปี</span>' : '<span class="sum-dash">–</span>' ?>
                   </td>
                   <td class="sum-center">
                     <span class="sum-match <?= $t['edu_match'] ? 'is-match' : '' ?>"><?= $t['edu_match'] ? 'ตรงเอก' : 'ไม่ตรงเอก' ?></span>
@@ -745,12 +814,12 @@ page_head('รายงานสรุป', $user);
   <div class="card">
     <div class="card-head">
       <h2><?= ui_icon('history') ?>ติดตามสถานะการส่งรายงาน</h2>
-      <span class="muted" style="font-size:.82rem">ทุกสถานะการส่งรายงาน</span>
+      <span class="muted" style="font-size:.82rem">ทุกสถานะการส่งรายงาน (นับเป็นฉบับ · 2 ภาคเรียน/คน)</span>
     </div>
     <?php if (!$tracking): ?>
       <div class="empty-state compact"><b>ยังไม่มีข้อมูลกลุ่มสาระการเรียนรู้</b></div>
     <?php else: ?>
-      <div class="table-scroll">
+      <div class="table-scroll sum-scroll">
         <table class="data-table sum-table sum-table--track">
           <colgroup>
             <col style="width:27%">
@@ -765,12 +834,12 @@ page_head('รายงานสรุป', $user);
           <thead>
             <tr>
               <th>กลุ่มสาระการเรียนรู้</th>
-              <th class="sum-num">ครูทั้งหมด</th>
-              <th class="sum-num">ยังไม่ส่ง</th>
-              <th class="sum-num">ฉบับร่าง</th>
-              <th class="sum-num">รออนุมัติ</th>
-              <th class="sum-num">ต้องแก้ไข</th>
-              <th class="sum-num">อนุมัติแล้ว</th>
+              <th class="sum-num">ครูทั้งหมด<span class="sum-th-sub">คน</span></th>
+              <th class="sum-num">ยังไม่ส่ง<span class="sum-th-sub">ฉบับ</span></th>
+              <th class="sum-num">ฉบับร่าง<span class="sum-th-sub">ฉบับ</span></th>
+              <th class="sum-num">รออนุมัติ<span class="sum-th-sub">ฉบับ</span></th>
+              <th class="sum-num">ต้องแก้ไข<span class="sum-th-sub">ฉบับ</span></th>
+              <th class="sum-num">อนุมัติแล้ว<span class="sum-th-sub">ฉบับ</span></th>
               <th class="sum-progress-head">ความคืบหน้า</th>
             </tr>
           </thead>

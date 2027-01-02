@@ -62,6 +62,18 @@ body.sheet-open {
     min-width: 640px
   }
 
+  .table-scroll table.sum-table--school {
+    min-width: 1000px
+  }
+
+  .table-scroll table.sum-table--dept {
+    min-width: 1040px
+  }
+
+  .table-scroll table.sum-table--track {
+    min-width: 860px
+  }
+
   .acy-rounds-grid {
     grid-template-columns: minmax(260px, 320px) minmax(0, 1fr)
   }
@@ -674,6 +686,21 @@ body.sheet-open {
   }
 
   /* summary tables: ตัวเลขชิดขวา อ่านง่าย */
+  .sum-scroll {
+    border: 0;
+    border-radius: 0;
+    background: transparent
+  }
+
+  table.sum-table[data-mobile-cards] td.rc-title[data-label]::before {
+    display: none
+  }
+
+  table.sum-table[data-mobile-cards] tbody td:first-child {
+    position: static;
+    box-shadow: none
+  }
+
   table.sum-table[data-mobile-cards] td.sum-num,
   table.sum-table[data-mobile-cards] td.sum-center {
     text-align: right

@@ -24,11 +24,11 @@ UPDATE TBDepartment SET dept_head_id = 'teacher006' WHERE dept_id = 'D09';
 INSERT INTO TBUsers (user_id, teacher_id, username, password, role) VALUES
     ('user001', 'teacher001', 'teacher',    '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'TEACHER'),
     ('user002', 'teacher002', 'head',       '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'DEPT_HEAD'),
-    ('user003', 'teacher003', 'teacher2',   '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'TEACHER'),
+    ('user003', 'teacher003', 'teacher2',   '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'DEPT_HEAD'),
     ('user004', 'teacher004', 'curriculum', '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'CURRICULUM_OFFICER'),
     ('user005', 'teacher005', 'director',   '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'DIRECTOR'),
     ('user006', NULL,         'admin',      '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'ADMIN'),
-    ('user007', 'teacher006', 'guidance',   '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'TEACHER');
+    ('user007', 'teacher006', 'guidance',   '$2y$10$bySEi3O0C/iN3hpFLG67e.KBrD/ZBlcX7r1QbymUFy0rniqKKPSdi', 'DEPT_HEAD');
 
 -- ตัวนับรหัส: ขยับให้ต่อจากรหัสตัวอย่างสูงสุด แต่ไม่ย้อนค่าที่เคยจองไว้แล้ว
 INSERT INTO id_sequence (prefix, last_no) VALUES ('user', 7)
