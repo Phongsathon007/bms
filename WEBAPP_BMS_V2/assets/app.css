@@ -7847,15 +7847,6 @@ th.sum-center {
   letter-spacing: 0;
 }
 
-.ro-info-sub {
-  display: block;
-  margin-top: .18rem;
-  font-size: .8rem;
-  font-weight: 500;
-  line-height: 1.4;
-  color: #5f7d70;
-}
-
 /* ============================================================
    รายงานของฉัน: ภาคเรียนที่ไม่ต้องจัดทำรายงาน
    ============================================================ */
@@ -7890,78 +7881,6 @@ th.sum-center {
   font-size: .8rem;
   font-weight: 600;
   color: #8a9791;
-}
-
-/* ============================================================
-   ปีการศึกษา: ปุ่มเปิด/ปิดภาคเรียนที่ต้องทำรายงาน
-   ============================================================ */
-.acy-sems {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: .3rem;
-}
-
-.acy-sem-form {
-  display: inline-flex;
-  margin: 0;
-}
-
-.acy-sem-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: .35rem;
-  padding: .18rem .55rem;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  font-family: inherit;
-  font-size: .72rem;
-  font-weight: 600;
-  line-height: 1.45;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background .16s, border-color .16s, color .16s;
-}
-
-.acy-sem-btn.is-on {
-  background: #e6f6ee;
-  border-color: #b8decb;
-  color: #0f6b4f;
-}
-
-.acy-sem-btn.is-on:hover {
-  background: #d9f1e5;
-  border-color: #8fcbae;
-}
-
-.acy-sem-btn.is-off {
-  background: #f4f5f5;
-  border-color: #d8dfdc;
-  border-style: dashed;
-  color: #7a8580;
-}
-
-.acy-sem-btn.is-off:hover {
-  background: #ecefee;
-  border-color: #b9c5c0;
-  color: #55635d;
-}
-
-.acy-sem-name {
-  font-weight: 700;
-}
-
-.acy-sem-state {
-  font-weight: 500;
-}
-
-.d2-sem-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .85rem 1.25rem;
-  flex-wrap: wrap;
-  padding: .95rem 1.2rem;
 }
 
 .mr-top-actions {
@@ -8020,34 +7939,6 @@ th.sum-center {
   opacity: .45;
   cursor: not-allowed;
   pointer-events: auto;
-}
-
-.d2-sem-bar__copy {
-  display: flex;
-  flex-direction: column;
-  gap: .15rem;
-  min-width: 0;
-}
-
-.d2-sem-bar__copy strong {
-  font-size: .95rem;
-  color: var(--green-d);
-}
-
-.d2-sem-bar__copy .muted {
-  font-size: .8rem;
-}
-
-.acy-sems--row {
-  flex-direction: row;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem;
-}
-
-.acy-sem-btn--lg {
-  padding: .38rem .85rem;
-  font-size: .82rem;
 }
 
 @media (max-width: 480px) {

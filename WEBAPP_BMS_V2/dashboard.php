@@ -369,12 +369,10 @@ page_head('หน้าหลัก', $user);
             </div>
           </div>
           <div class="mr-meta">
-            <?php if (!$rep): ?>
-              <?php if (!$isRequired): ?>
-                <div>สถานะ<strong>ไม่ต้องจัดทำรายงานภาคเรียนที่ <?= $sem ?></strong></div>
-              <?php else: ?>
-                <div>สถานะ<strong>ยังไม่ได้สร้างรายงานภาคเรียนที่ <?= $sem ?></strong></div>
-              <?php endif; ?>
+            <?php if (!$isRequired): ?>
+              <div>สถานะ<strong>ไม่ต้องจัดทำรายงานภาคเรียนที่ <?= $sem ?></strong></div>
+            <?php elseif (!$rep): ?>
+              <div>สถานะ<strong>ยังไม่ได้สร้างรายงานภาคเรียนที่ <?= $sem ?></strong></div>
             <?php else: ?>
               <div>ส่งรายงานเมื่อ<strong><?= $rep['submitted_at'] ? h(date_th($rep['submitted_at'])) : 'ยังไม่ส่ง' ?></strong></div>
               <?php if ($statusRaw === 'PENDING'): ?>

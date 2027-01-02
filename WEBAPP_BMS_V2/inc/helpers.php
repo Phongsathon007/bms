@@ -321,58 +321,6 @@ function semesters_label(array $sems): string
     return 'ภาคเรียนที่ ' . $sems[0];
 }
 
-/** เปิด/ปิดการต้องจัดทำรายงานของภาคเรียนหนึ่ง */
-function set_year_semester(int $year, int $semester, bool $enabled, array $user): void
-{
-    if ($year < 2500 || $year > 2700) {
-        throw new InvalidArgumentException('ปีการศึกษาต้องอยู่ระหว่าง 2500 ถึง 2700');
-    }
-    if (!in_array($semester, [1, 2], true)) {
-        throw new InvalidArgumentException('ภาคเรียนไม่ถูกต้อง');
-    }
-
-    $settings = app_settings();
-    $rounds   = year_rounds();
-    if (!isset($rounds[$year])) {
-        $rounds[$year] = [
-            'year_be'            => $year,
-            'start_date'         => '',
-            'end_date'           => '',
-            'is_open'            => true,
-            'required_semesters' => [1, 2],
-        ];
-    }
-    $sems = is_array($rounds[$year]['required_semesters'] ?? null)
-        ? array_map('intval', $rounds[$year]['required_semesters'])
-        : [1, 2];
-    if ($enabled) {
-        $sems[] = $semester;
-    } else {
-        $sems = array_values(array_filter($sems, static fn($s) => $s !== $semester));
-    }
-    $sems = array_values(array_intersect([1, 2], array_unique($sems)));
-    sort($sems);
-    $rounds[$year]['required_semesters'] = $sems;
-
-    krsort($rounds, SORT_NUMERIC);
-    $roundsOut = [];
-    foreach ($rounds as $y => $r) {
-        $roundsOut[(string)$y] = $r;
-    }
-
-    $name = trim(teacher_name($user));
-    if ($name === '') {
-        $name = (string)($user['username'] ?? '');
-    }
-    $data = array_merge($settings, [
-        'rounds'        => $roundsOut,
-        'updated_by'    => $name,
-        'updated_by_id' => (string)($user['user_id'] ?? ''),
-        'updated_at'    => (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'),
-    ]);
-    save_app_settings($data);
-}
-
 /** เพิ่มหรือแก้ไขรอบปีการศึกษาในไฟล์ตั้งค่า */
 function save_year_round(int $year, string $startDate, string $endDate, bool $isOpen, bool $setActive, array $user): void
 {
